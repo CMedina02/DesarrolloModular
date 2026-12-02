@@ -1,22 +1,23 @@
-import { moduleKeys } from "./catalog.js";
+import { inventoryModuleKey, moduleKeys } from "./catalog.js";
 
 export function createBusinessModules(pool) {
   return {
-    async list(businessId) {
+    async list(businessId, includeSales = false) {
+      const keys = includeSales ? moduleKeys : [inventoryModuleKey];
       const result = await pool.query(
         `SELECT m.module_key, m.enabled
          FROM businesses AS b
          LEFT JOIN business_modules AS m
            ON m.business_id = b.id AND m.module_key = ANY($2::text[])
          WHERE b.id = $1`,
-        [businessId, moduleKeys]
+        [businessId, keys]
       );
       if (result.rows.length === 0) {
         return undefined;
       }
 
       const overrides = new Map(result.rows.map(({ module_key, enabled }) => [module_key, enabled]));
-      return moduleKeys.map((key) => ({ key, enabled: overrides.get(key) ?? false }));
+      return keys.map((key) => ({ key, enabled: overrides.get(key) ?? false }));
     },
 
     async setEnabled(client, businessId, key, enabled) {

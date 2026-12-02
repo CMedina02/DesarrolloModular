@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { startIntegration } from "./harness.js";
@@ -80,6 +81,59 @@ test("B11 · Integración de Inventario con PostgreSQL", { timeout: 90_000 }, as
   const platform = session.access_token;
   const a = await provisionCompany(api, platform, "a");
   const b = await provisionCompany(api, platform, "b");
+
+  await t.test("Ventas se activa por empresa y su consulta es compatible con el cliente anterior", async () => {
+    const listSales = (company) => api.call("GET", company.path + "/modules?include=sales", {
+      token: company.ADMIN.token,
+    });
+    const inventory = { key: "inventory", enabled: true };
+    const sales = { key: "sales", enabled: false };
+    assert.deepEqual((await listSales(a)).data, [inventory, sales]);
+    await api.call("PUT", a.path + "/modules/sales", {
+      token: a.ADMIN.token, body: { enabled: true }, status: 403,
+    });
+    await api.call("PUT", a.path + "/modules/sales", { token: platform, body: { enabled: true } });
+    assert.deepEqual((await listSales(a)).data, [inventory, { ...sales, enabled: true }]);
+    assert.deepEqual((await listSales(b)).data, [inventory, sales]);
+    assert.deepEqual((await api.call("GET", a.path + "/modules", { token: a.ADMIN.token })).data, [inventory]);
+    await api.call("PUT", a.path + "/modules/sales", { token: platform, body: { enabled: false } });
+    assert.deepEqual((await listSales(a)).data, [inventory, sales]);
+  });
+
+  await t.test("el esquema de Ventas valida idempotencia, importes y vínculos por empresa", async () => {
+    const own = await newProduct(api, a, "VENTAS-LOCAL");
+    const foreign = await newProduct(api, b, "VENTAS-AJENO");
+    await move(api, a, own, a.EMPLOYEE.token, { movement_type: "IN", quantity: "1" });
+    const { data: exit } = await move(api, a, own, a.EMPLOYEE.token, {
+      movement_type: "OUT", quantity: "0.500", reason: "Venta VTA-000001",
+    });
+
+    const insertSale = (businessId, sellerId, folio, key, change) => api.pool.query(
+      `INSERT INTO sales (business_id, seller_id, seller_name, folio_number, idempotency_key,
+                          request_hash, total, payment_method, received_amount, change_amount)
+       VALUES ($1, $2, 'Venta de prueba', $3, $4, repeat('a', 64), 9.95, 'CASH', 10.00, $5)
+       RETURNING id`,
+      [businessId, sellerId, folio, key, change]
+    );
+    const key = randomUUID();
+    await assert.rejects(insertSale(a.id, b.EMPLOYEE.id, 1, key, "0.05"), { code: "23503" });
+    await assert.rejects(insertSale(a.id, a.EMPLOYEE.id, 1, key, "0.04"), { code: "23514" });
+    const { rows: [sale] } = await insertSale(a.id, a.EMPLOYEE.id, 1, key, "0.05");
+    await assert.rejects(insertSale(a.id, a.EMPLOYEE.id, 2, key, "0.05"), { code: "23505" });
+    await insertSale(b.id, b.EMPLOYEE.id, 1, key, "0.05");
+
+    const insertItem = (businessId, productId, total) => api.pool.query(
+      `INSERT INTO sale_items (business_id, sale_id, product_id, sku, name, unit,
+                               quantity, unit_price, line_total, movement_id)
+       VALUES ($1, $2, $3, 'VENTAS-LOCAL', 'Producto vendido', 'KG', 0.500, 19.90, $4, $5)`,
+      [businessId, sale.id, productId, total, exit.id]
+    );
+    await assert.rejects(insertItem(b.id, foreign.id, "9.95"), { code: "23503" });
+    await assert.rejects(insertItem(a.id, foreign.id, "9.95"), { code: "23503" });
+    await assert.rejects(insertItem(a.id, own.id, "9.94"), { code: "23514" });
+    await insertItem(a.id, own.id, "9.95");
+    await assert.rejects(insertItem(a.id, own.id, "9.95"), { code: "23505" });
+  });
 
   await t.test("flujo de catálogo, entrada, salida, ajuste e historial", async () => {
     const { data: profile } = await api.call("GET", "/api/v1/auth/me", { token: a.ADMIN.token });

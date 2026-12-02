@@ -404,19 +404,26 @@ test("una autorización revocada durante una escritura conserva el código HTTP 
 });
 
 test("módulos permite consulta por empresa y oculta empresas ajenas", async (t) => {
-  const list = t.mock.fn(async () => [{ key: "inventory", enabled: false }]);
+  const list = t.mock.fn(async (_id, includeSales) => includeSales
+    ? [{ key: "inventory", enabled: false }, { key: "sales", enabled: true }]
+    : [{ key: "inventory", enabled: false }]);
   const client = await administrationClient(t, "EMPLOYEE", { businessModules: { list } });
   const own = await client(`/${companyId}/modules`);
   assert.equal(own.status, 200);
   assert.deepEqual(await own.json(), [{ key: "inventory", enabled: false }]);
   assert.equal(own.headers.get("cache-control"), "no-store");
 
-  const crossScope = await client(`/${otherCompanyId}/modules`, {
+  const extended = await client(`/${companyId}/modules?include=sales`);
+  assert.equal(extended.status, 200);
+  assert.deepEqual(await extended.json(), [{ key: "inventory", enabled: false }, { key: "sales", enabled: true }]);
+  assert.equal((await client(`/${companyId}/modules?include=unknown`)).status, 400);
+  assert.equal((await client(`/${companyId}/modules?include=sales&include=sales`)).status, 400);
+
+  const crossScope = await client(`/${otherCompanyId}/modules?include=sales`, {
     extraHeaders: { "x-business-id": companyId, "x-role": "PLATFORM_ADMIN" },
   });
   assert.equal(crossScope.status, 404);
-  assert.deepEqual(list.mock.calls[0].arguments, [companyId]);
-  assert.equal(list.mock.callCount(), 1);
+  assert.deepEqual(list.mock.calls.map(({ arguments: args }) => args), [[companyId, false], [companyId, true]]);
 });
 
 test("solo PLATFORM_ADMIN puede guardar un booleano para un módulo registrado", async (t) => {
@@ -427,10 +434,12 @@ test("solo PLATFORM_ADMIN puede guardar un booleano para un módulo registrado",
   const admin = await administrationClient(t, "ADMIN", administration);
   const platform = await administrationClient(t, "PLATFORM_ADMIN", administration);
   const path = `/${companyId}/modules/inventory`;
+  const salesPath = `/${companyId}/modules/sales`;
   const put = (client, url, body) => client(url, { method: "PUT", body });
 
   assert.equal((await put(admin, path, { enabled: true })).status, 403);
-  assert.equal((await put(platform, `/${companyId}/modules/sales`, { enabled: true })).status, 400);
+  assert.equal((await put(admin, salesPath, { enabled: true })).status, 403);
+  assert.equal((await put(platform, `/${companyId}/modules/unknown`, { enabled: true })).status, 400);
   for (const body of [{}, { enabled: "false" }, { enabled: true, business_id: otherCompanyId }, [true]]) {
     assert.equal((await put(platform, path, body)).status, 400);
   }
@@ -442,6 +451,10 @@ test("solo PLATFORM_ADMIN puede guardar un booleano para un módulo registrado",
     assert.deepEqual(await response.json(), { key: "inventory", enabled });
     assert.deepEqual(setEnabled.mock.calls.at(-1).arguments, [writeClient, companyId, "inventory", enabled]);
   }
+  const sales = await put(platform, salesPath, { enabled: true });
+  assert.equal(sales.status, 200);
+  assert.deepEqual(await sales.json(), { key: "sales", enabled: true });
+  assert.deepEqual(setEnabled.mock.calls.at(-1).arguments, [writeClient, companyId, "sales", true]);
   const missing = await put(platform, `/${otherCompanyId}/modules/inventory`, { enabled: true });
   assert.equal(missing.status, 404);
 });

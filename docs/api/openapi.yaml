@@ -330,11 +330,18 @@ paths:
       - Módulos
       summary: Consultar módulos de una empresa
       operationId: listModules
-      description: Los usuarios de empresa pueden consultar los módulos de su propia empresa. PLATFORM_ADMIN puede consultar los de cualquier empresa de la instalación. Inventario usa la clave inventory y empieza deshabilitado para cada empresa.
+      description: Los usuarios de empresa consultan su propia empresa. PLATFORM_ADMIN puede consultar cualquier empresa de la instalación. La consulta predeterminada devuelve inventory. Con include=sales devuelve inventory y sales. Ambos empiezan deshabilitados por empresa.
       x-roles:
       - PLATFORM_ADMIN
       - ADMIN
       - EMPLOYEE
+      parameters:
+      - name: include
+        in: query
+        description: Incluye el estado de Ventas para clientes que reconocen la clave sales.
+        schema:
+          type: string
+          const: sales
       responses:
         '200':
           description: Operación exitosa.
@@ -360,7 +367,7 @@ paths:
     - name: module_key
       in: path
       required: true
-      description: Clave del módulo incluido en el MVP.
+      description: Clave del módulo configurado para la empresa.
       schema:
         "$ref": "#/components/schemas/ModuleKey"
     put:
@@ -368,7 +375,7 @@ paths:
       - Módulos
       summary: Establecer el estado de un módulo
       operationId: setModuleEnabled
-      description: Operación idempotente. Cambia la disponibilidad para la empresa y conserva el catálogo y los movimientos. Puede preparar la configuración de una empresa inactiva.
+      description: Operación idempotente. Cambia la disponibilidad para la empresa y conserva sus datos. Puede preparar la configuración de una empresa inactiva. La habilitación de Ventas e Inventario se guarda de forma independiente.
       x-roles:
       - PLATFORM_ADMIN
       requestBody:
@@ -1172,6 +1179,7 @@ components:
       type: string
       enum:
       - inventory
+      - sales
     Unit:
       type: string
       enum:

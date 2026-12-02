@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,8 @@ const cli = fileURLToPath(new URL("../scripts/migrate.js", import.meta.url));
 const initial = new URL("../database/001_schema.sql", import.meta.url);
 const modules = new URL("../database/migrations/004_business_modules.sql", import.meta.url);
 const checks = new URL("../database/003_pruebas.sql", import.meta.url);
-const versions = ["001_schema", "004_business_modules"];
+const demo = new URL("../database/002_datos_demo.sql", import.meta.url);
+const versions = ["001_schema", "004_business_modules", "005_sales"];
 
 function runCli(url, ...args) {
   return run(process.execPath, [cli, ...args], {
@@ -51,6 +53,9 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
     assert(installed.every(({ checksum }) => /^[a-f0-9]{64}$/.test(checksum)));
     assert.equal(await hasObject(pool, schema, "stock_movements"), true);
     assert.equal(await hasObject(pool, schema, "business_modules"), true);
+    assert.equal(await hasObject(pool, schema, "sales"), true);
+    assert.equal(await hasObject(pool, schema, "sale_items"), true);
+    assert.equal(await hasObject(pool, schema, "sales_folio_counters"), true);
     assert.deepEqual(await migrate(pool), { schema, changes: [] });
     assert.deepEqual(await history(pool), installed);
     await pool.query(await readFile(checks, "utf8"));
@@ -78,9 +83,36 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
     const { rows: [business] } = await pool.query("INSERT INTO businesses(name) VALUES ('Existente') RETURNING id");
     await pool.query("INSERT INTO business_modules VALUES ($1, 'inventory', true)", [business.id]);
     const { changes } = await migrate(pool, { adoptExisting: true });
-    assert.deepEqual(changes, versions.map((name) => ({ name, adopted: true })));
+    assert.deepEqual(changes, [
+      { name: "001_schema", adopted: true },
+      { name: "004_business_modules", adopted: true },
+      { name: "005_sales", adopted: false },
+    ]);
     const { rows } = await pool.query("SELECT * FROM business_modules");
     assert.deepEqual(rows, [{ business_id: business.id, module_key: "inventory", enabled: true }]);
+  });
+
+  await t.test("actualiza una instalación con historial B06 y conserva el catálogo", async (t) => {
+    const { pool } = await createIsolatedDatabase(t, configuredUrl);
+    await pool.query(`CREATE TABLE desarrollomodular_schema_migrations (
+      version TEXT PRIMARY KEY,
+      checksum TEXT NOT NULL,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+    )`);
+    for (const [version, file] of [[versions[0], initial], [versions[1], modules]]) {
+      const sql = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
+      await pool.query(sql);
+      await pool.query("INSERT INTO desarrollomodular_schema_migrations (version, checksum) VALUES ($1, $2)",
+        [version, createHash("sha256").update(sql).digest("hex")]);
+    }
+    await pool.query(await readFile(demo, "utf8"));
+    const previousHistory = await history(pool);
+    const previousCatalog = await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id");
+
+    const { changes } = await migrate(pool);
+    assert.deepEqual(changes, [{ name: "005_sales", adopted: false }]);
+    assert.deepEqual((await history(pool)).slice(0, 2), previousHistory);
+    assert.deepEqual((await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id")).rows, previousCatalog.rows);
   });
 
   await t.test("una estructura previa parcial se rechaza antes de modificarla", async (t) => {

@@ -11,8 +11,8 @@ Para incorporar una base existente instalada con los scripts oficiales de T02
 o B06, sigue el procedimiento de adopción.
 [Guía de instalación B12](../../docs/tasks/backend/B12.md)
 
-El comando aplica `001_schema.sql` y las migraciones versionadas, incluida
-`004_business_modules.sql`. Los scripts de demostración y pruebas se ejecutan
+El comando aplica `001_schema.sql` y las migraciones versionadas, incluidas
+`004_business_modules.sql` y `005_sales.sql`. Los scripts de demostración y pruebas se ejecutan
 de forma independiente sobre una base de desarrollo. Desde la raíz del repositorio,
 con `psql` y la base de desarrollo seleccionada, puedes ejecutar:
 
@@ -33,6 +33,9 @@ aunque la base carezca de datos demo.
 - `products`: catálogo, SKU único por negocio, unidad, precios y existencia.
 - `stock_movements`: auditoría de entradas, salidas y ajustes.
 - `business_modules`: habilitación de módulos por empresa.
+- `sales_folio_counters`: último número de folio asignado en cada empresa.
+- `sales`: cabecera de venta, vendedor, folio, pago, total y clave de idempotencia.
+- `sale_items`: partidas con datos del producto al vender y su vínculo al movimiento de Inventario.
 - `desarrollomodular_schema_migrations`: versiones aplicadas y su firma.
 
 ## Reglas principales

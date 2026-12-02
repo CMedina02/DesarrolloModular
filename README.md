@@ -29,6 +29,13 @@ Abre [la aplicación](http://127.0.0.1:3000). Express sirve Flutter y la API
 desde la misma dirección. Para publicar este modo web, usa HTTPS en el
 dominio público y conserva la API bajo ese mismo origen.
 
+## Web local con PostgreSQL en Supabase
+
+Express puede usar el perfil privado `backend/.env.supabase` para conectarse
+a Supabase mientras Flutter Web se ejecuta en el navegador local. La
+[guía B17](docs/tasks/backend/B17.md) explica el arranque desde Linux o Windows
+y cómo verificar Ventas contra la base compartida.
+
 ## Instalación del backend
 
 Requiere Node.js 22.21 o posterior y una base PostgreSQL. Desde `backend/`,

@@ -424,3 +424,104 @@ test("B15 · Confirmación de Ventas con PostgreSQL", { timeout: 90_000 }, async
     await checkBalance(api, a, product, "0.000", 2);
   });
 });
+
+test("B16 · Historial y detalle de Ventas con PostgreSQL", { timeout: 90_000 }, async (t) => {
+  const api = await startIntegration(t, process.env.INTEGRATION_DATABASE_URL);
+  const { access_token: platform } = await api.login(api.email);
+  const a = await provisionCompany(api, platform, "historial-a");
+  const b = await provisionCompany(api, platform, "historial-b");
+  const setModule = (company, key, enabled) => api.call("PUT", company.path + "/modules/" + key, {
+    token: platform, body: { enabled },
+  });
+  for (const company of [a, b]) await setModule(company, "sales", true);
+  const product = await newProduct(api, a, "HISTORIAL-PROPIO");
+  const foreignProduct = await newProduct(api, b, "HISTORIAL-AJENO");
+  await move(api, a, product, a.ADMIN.token, { movement_type: "IN", quantity: "3" });
+  await move(api, b, foreignProduct, b.ADMIN.token, { movement_type: "IN", quantity: "1" });
+
+  const { data: first } = await checkout(api, a, {
+    token: a.EMPLOYEE.token,
+    body: cart([[product, "1"]], "19.90", { method: "CASH", received_amount: "20.00" }),
+  });
+  const { data: second } = await checkout(api, a, {
+    token: a.ADMIN.token, body: cart([[product, "1"]], "19.90"),
+  });
+  const { data: third } = await checkout(api, a, {
+    token: a.EMPLOYEE.token, body: cart([[product, "1"]], "19.90", { method: "TRANSFER" }),
+  });
+  const { data: foreign } = await checkout(api, b, {
+    token: b.EMPLOYEE.token, body: cart([[foreignProduct, "1"]], "19.90"),
+  });
+  const firstTime = "2026-12-02T16:30:00.000001Z";
+  const laterTime = "2026-12-02T16:30:00.000002Z";
+  await api.pool.query(
+    `UPDATE sales SET created_at = CASE WHEN id = $1 THEN $2::timestamptz ELSE $3::timestamptz END
+     WHERE business_id = $4`, [first.id, firstTime, laterTime, a.id]
+  );
+  const list = (query = {}) => api.call("GET", a.path + "/sales?" + new URLSearchParams(query), {
+    token: a.ADMIN.token,
+  });
+  const detail = (id, status = 200) => api.call("GET", a.path + "/sales/" + id, {
+    token: a.ADMIN.token, status,
+  });
+
+  await t.test("lista, ordena, pagina y filtra solo ventas de la empresa", async () => {
+    const order = [second.id, third.id].sort().reverse().concat(first.id);
+    const { data: page } = await list({ limit: "2" });
+    assert.equal(page.limit, 2);
+    assert.equal(page.offset, 0);
+    assert.deepEqual(page.items.map(({ id }) => id), order.slice(0, 2));
+    assert(page.items.every((row) => !Object.hasOwn(row, "items") && !Object.hasOwn(row, "request_hash")));
+    assert.deepEqual((await list({ limit: "2", offset: "2" })).data.items.map(({ id }) => id), [first.id]);
+    assert.deepEqual((await list({ seller_id: a.EMPLOYEE.id })).data.items.map(({ id }) => id), [third.id, first.id]);
+    assert.deepEqual((await list({ seller_id: b.EMPLOYEE.id })).data.items, []);
+    assert.deepEqual((await list({ folio: foreign.folio })).data.items.map(({ id }) => id), [first.id]);
+    assert.deepEqual((await list({ folio: "VTA-999999" })).data.items, []);
+    assert.deepEqual((await list({ to: laterTime })).data.items.map(({ id }) => id), [first.id]);
+    assert.deepEqual((await list({ from: laterTime })).data.items.map(({ id }) => id), order.slice(0, 2));
+    const { data: filtered } = await list({
+      from: "2026-12-02T10:30:00.000001-06:00", to: laterTime, seller_id: a.EMPLOYEE.id, folio: first.folio,
+    });
+    assert.deepEqual(filtered.items.map(({ id }) => id), [first.id]);
+    assert.equal(filtered.items[0].created_at, firstTime);
+  });
+
+  await t.test("el detalle conserva los datos de la venta cuando cambian el producto y el vendedor", async () => {
+    await api.call("PATCH", a.inventory + "/products/" + product.id, {
+      token: a.ADMIN.token, body: { sku: "HISTORIAL-NUEVO", name: "Nombre nuevo", sale_price: "31.00", is_active: false },
+    });
+    await api.call("PATCH", a.path + "/users/" + a.EMPLOYEE.id, {
+      token: platform, body: { name: "Vendedor actualizado" },
+    });
+    const { data } = await detail(first.id);
+    assert.deepEqual(data, { ...first, created_at: firstTime });
+    assert.deepEqual(data.payment, { method: "CASH", received_amount: "20.00", change_amount: "0.10" });
+  });
+
+  await t.test("valida filtros, permisos, ámbito y módulos de lectura", async () => {
+    for (const query of [
+      "limit=0", "offset=9007199254740992", "seller_id=invalido", "folio=VTA-1",
+      "folio=VTA-9223372036854775808", "from=2026-02-30T00:00:00Z",
+      new URLSearchParams({ from: laterTime, to: laterTime }),
+      "folio=VTA-000001&folio=VTA-000002",
+    ]) {
+      await api.call("GET", a.path + "/sales?" + query, { token: a.ADMIN.token, status: 400 });
+    }
+    await detail("invalido", 400);
+    await detail(foreign.id, 404);
+    await detail(randomUUID(), 404);
+    for (const path of [a.path + "/sales", a.path + "/sales/" + first.id]) {
+      await api.call("GET", path, { status: 401 });
+      await api.call("GET", path, { token: a.EMPLOYEE.token, status: 403 });
+      await api.call("GET", path, { token: platform, status: 403 });
+      await api.call("GET", path, { token: b.ADMIN.token, status: 404 });
+    }
+    await setModule(a, "inventory", false);
+    await list();
+    await detail(first.id);
+    await setModule(a, "sales", false);
+    await api.call("GET", a.path + "/sales", { token: a.ADMIN.token, status: 403 });
+    await detail(first.id, 403);
+    await api.call("GET", b.path + "/sales/" + foreign.id, { token: b.ADMIN.token });
+  });
+});

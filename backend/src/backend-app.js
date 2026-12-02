@@ -9,7 +9,7 @@ import { createBusinessUsers } from "./core/users/repository.js";
 import { createCategories } from "./modules/inventory/categories/repository.js";
 import { createMovements } from "./modules/inventory/movements/repository.js";
 import { createProducts } from "./modules/inventory/products/repository.js";
-import { salesRepository } from "./modules/sales/repository.js";
+import { createSales } from "./modules/sales/repository.js";
 
 export function createBackendApp(pool, jwtSecret, { webDirectory } = {}) {
   return createApp({
@@ -22,7 +22,7 @@ export function createBackendApp(pool, jwtSecret, { webDirectory } = {}) {
     categories: createCategories(pool),
     products: createProducts(pool),
     movements: createMovements(pool),
-    sales: salesRepository,
+    sales: createSales(pool),
     auth: {
       users: createAuthUsers(pool),
       tokens: createAccessTokens(jwtSecret),

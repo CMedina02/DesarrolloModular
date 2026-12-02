@@ -3,7 +3,7 @@ info:
   title: DesarrolloModular API
   version: 1.0.0-draft
   description: |-
-    Contrato de Core, Inventario Comercial 1.0 y Ventas para una instalación. Las operaciones en preparación se identifican con x-status: planned. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
+    Contrato de Core, Inventario Comercial 1.0 y Ventas para una instalación. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
 
     Cada operación protegida valida JWT, cuenta activa, rol y contexto. Un usuario de empresa solo accede a su business_id autorizado. Un recurso fuera de ese ámbito recibe 404. El ámbito se obtiene de la sesión y de la ruta autorizada. Las escrituras administrativas vuelven a verificar los permisos en su transacción. Las operaciones de Inventario también requieren empresa activa y módulo habilitado.
 
@@ -893,7 +893,6 @@ paths:
       - Ventas
       summary: Consultar el historial de ventas
       operationId: listSales
-      x-status: planned
       description: Ordena por created_at descendente y luego por id descendente. Requiere Ventas habilitado para la empresa.
       x-roles:
       - ADMIN
@@ -950,7 +949,6 @@ paths:
       - Ventas
       summary: Consultar el detalle de una venta
       operationId: getSale
-      x-status: planned
       description: Devuelve la venta con sus partidas y los valores registrados al confirmarla. Requiere Ventas habilitado para la empresa.
       x-roles:
       - ADMIN
@@ -1754,8 +1752,8 @@ components:
       - '198.00'
     SaleFolio:
       type: string
-      pattern: '^VTA-[0-9]{6,}$'
-      description: Folio observable por el usuario, único dentro de su empresa.
+      pattern: '^VTA-(?:[0-9]{6}|[1-9][0-9]{6,18})$'
+      description: Folio único dentro de la empresa. Su número se muestra con al menos seis dígitos y no supera el máximo de un entero firmado de 64 bits.
       examples:
       - VTA-000001
     SaleItemCreate:

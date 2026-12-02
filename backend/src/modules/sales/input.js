@@ -1,7 +1,10 @@
+import { dateRange } from "../../core/http/date-range.js";
 import { isUuid } from "../../core/validation.js";
 import { formatQuantityMillis, normalizeQuantity, quantityToMillis } from "../inventory/quantity.js";
 
 const amountFormat = /^(0|[1-9][0-9]{0,22})\.[0-9]{2}$/;
+const folioFormat = /^VTA-(?:[0-9]{6}|[1-9][0-9]{6,18})$/;
+const maximumFolioNumber = 9223372036854775807n;
 
 function isAmount(value) {
   return typeof value === "string" && value === value.trim() && amountFormat.test(value);
@@ -49,4 +52,19 @@ export function saleInput(key, body) {
     product_id: productId, quantity: quantities.get(productId),
   }));
   return { key: key.toLowerCase(), items, expectedTotal: body.expected_total, payment };
+}
+
+export function saleFilters(query) {
+  const { seller_id: sellerId, folio } = query;
+  if (sellerId !== undefined && !isUuid(sellerId)) return null;
+
+  let folioNumber;
+  if (folio !== undefined) {
+    if (typeof folio !== "string" || folio !== folio.trim() || !folioFormat.test(folio)) return null;
+    folioNumber = folio.slice(4);
+    if (BigInt(folioNumber) > maximumFolioNumber) return null;
+  }
+
+  const range = dateRange(query);
+  return range ? { sellerId, folioNumber, ...range } : null;
 }

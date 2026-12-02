@@ -53,7 +53,7 @@ function confirmPayment(payment, total) {
   return { ...payment, change_amount: formatCents(received - total) };
 }
 
-function saleSummary(row) {
+export function saleSummary(row) {
   const payment = { method: row.payment_method };
   if (row.payment_method === "CASH") {
     payment.received_amount = row.received_amount;

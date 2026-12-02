@@ -1,18 +1,43 @@
 import express from "express";
 import { requireRoles } from "../../core/auth/session.js";
-import { sendError } from "../../core/http/errors.js";
+import { notFound, sendError } from "../../core/http/errors.js";
 import { createJsonBody } from "../../core/http/json.js";
+import { pagination } from "../../core/http/pagination.js";
 import { createModuleWrite, requireEnabledModule } from "../../core/modules/access.js";
 import { inventoryModuleKey, salesModuleKey } from "../../core/modules/catalog.js";
 import { requireBusinessScope } from "../../core/security/business-scope.js";
 import { respondToAuthorizedWrite } from "../../core/security/write-response.js";
+import { isUuid } from "../../core/validation.js";
 import { StockError } from "../inventory/movements/stock.js";
-import { confirmSale, SaleError } from "./checkout.js";
-import { saleInput } from "./input.js";
+import { confirmSale, SaleError, saleSummary } from "./checkout.js";
+import { saleFilters, saleInput } from "./input.js";
 
 export function createSalesRouter({ requireSession, authorizedWrite, businessModules, products, movements, sales }) {
   const router = express.Router({ mergeParams: true });
   const writeSale = createModuleWrite(authorizedWrite, businessModules, inventoryModuleKey, salesModuleKey);
+  const readSales = [requireSession, requireRoles("ADMIN"), requireBusinessScope,
+    requireEnabledModule(businessModules, salesModuleKey)];
+
+  router.get("/", readSales, async (request, response) => {
+    const page = pagination(request.query);
+    const filters = saleFilters(request.query);
+    if (!page || !filters) {
+      return sendError(response, 400, "VALIDATION_ERROR", "Revisa la paginación y los filtros de ventas.");
+    }
+
+    const rows = await sales.list(request.businessId, { ...page, ...filters });
+    return response.json({ items: rows.map(saleSummary), ...page });
+  });
+
+  router.get("/:saleId", readSales, async (request, response) => {
+    const { saleId } = request.params;
+    if (!isUuid(saleId)) {
+      return sendError(response, 400, "VALIDATION_ERROR", "El identificador de venta debe ser un UUID.");
+    }
+
+    const sale = await sales.findById(request.businessId, saleId);
+    return sale ? response.json({ ...saleSummary(sale), items: sale.items }) : notFound(response);
+  });
 
   router.post(
     "/",

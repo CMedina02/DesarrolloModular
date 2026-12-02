@@ -13,18 +13,32 @@ enum AppDestinationId {
   profile,
 }
 
+enum AppDestinationGroup {
+  platform('Plataforma'),
+  inventory('Inventario'),
+  business('Empresa'),
+  account('Cuenta');
+
+  const AppDestinationGroup(this.label);
+  final String label;
+}
+
 @immutable
 class AppDestination {
   const AppDestination({
     required this.id,
     required this.label,
     required this.icon,
+    required this.selectedIcon,
+    required this.group,
     required this.description,
   });
 
   final AppDestinationId id;
   final String label;
   final IconData icon;
+  final IconData selectedIcon;
+  final AppDestinationGroup group;
   final String description;
 }
 
@@ -36,7 +50,9 @@ List<AppDestination> destinationsForRole(UserRole role) {
         AppDestination(
           id: AppDestinationId.businesses,
           label: 'Empresas',
-          icon: Icons.store_outlined,
+          icon: Icons.storefront_outlined,
+          selectedIcon: Icons.storefront,
+          group: AppDestinationGroup.platform,
           description:
               'Alta, consulta y activación de empresas en la instalación (F04).',
         ),
@@ -44,6 +60,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.users,
           label: 'Usuarios',
           icon: Icons.people_outline,
+          selectedIcon: Icons.people,
+          group: AppDestinationGroup.platform,
           description:
               'Administración de cuentas ADMIN y EMPLOYEE por empresa (F04).',
         ),
@@ -51,13 +69,17 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.modules,
           label: 'Módulos',
           icon: Icons.extension_outlined,
+          selectedIcon: Icons.extension,
+          group: AppDestinationGroup.platform,
           description:
-              'Habilitación y deshabilitación del módulo Inventario por empresa (F04).',
+              'Habilitación y deshabilitación de módulos por empresa (F04).',
         ),
         AppDestination(
           id: AppDestinationId.profile,
           label: 'Perfil',
           icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          group: AppDestinationGroup.account,
           description: 'Información de la cuenta y cierre de sesión.',
         ),
       ];
@@ -67,6 +89,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.products,
           label: 'Catálogo',
           icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2,
+          group: AppDestinationGroup.inventory,
           description:
               'Consulta, alta, edición y desactivación de productos de tu empresa (F06).',
         ),
@@ -74,19 +98,25 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.categories,
           label: 'Categorías',
           icon: Icons.category_outlined,
+          selectedIcon: Icons.category,
+          group: AppDestinationGroup.inventory,
           description: 'Gestión de categorías de inventario de tu empresa (F05).',
         ),
         AppDestination(
           id: AppDestinationId.movements,
           label: 'Movimientos',
-          icon: Icons.swap_horiz,
+          icon: Icons.swap_horiz_outlined,
+          selectedIcon: Icons.swap_horiz,
+          group: AppDestinationGroup.inventory,
           description:
               'Registro de entradas, salidas y ajustes de existencias (F07).',
         ),
         AppDestination(
           id: AppDestinationId.history,
           label: 'Historial',
-          icon: Icons.history,
+          icon: Icons.history_outlined,
+          selectedIcon: Icons.history,
+          group: AppDestinationGroup.inventory,
           description:
               'Consulta paginada y filtrada del historial de movimientos (F08).',
         ),
@@ -94,6 +124,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.employees,
           label: 'Empleados',
           icon: Icons.badge_outlined,
+          selectedIcon: Icons.badge,
+          group: AppDestinationGroup.business,
           description:
               'Administración de cuentas EMPLOYEE de tu empresa (F04).',
         ),
@@ -101,6 +133,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.profile,
           label: 'Perfil',
           icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          group: AppDestinationGroup.account,
           description: 'Información de la cuenta y cierre de sesión.',
         ),
       ];
@@ -110,6 +144,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.products,
           label: 'Catálogo',
           icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2,
+          group: AppDestinationGroup.inventory,
           description:
               'Consulta de productos activos de tu empresa (F06).',
         ),
@@ -117,18 +153,24 @@ List<AppDestination> destinationsForRole(UserRole role) {
           id: AppDestinationId.categories,
           label: 'Categorías',
           icon: Icons.category_outlined,
+          selectedIcon: Icons.category,
+          group: AppDestinationGroup.inventory,
           description: 'Consulta de categorías de tu empresa (F05).',
         ),
         AppDestination(
           id: AppDestinationId.movements,
           label: 'Movimientos',
-          icon: Icons.swap_horiz,
+          icon: Icons.swap_horiz_outlined,
+          selectedIcon: Icons.swap_horiz,
+          group: AppDestinationGroup.inventory,
           description: 'Registro de entradas y salidas de inventario (F07).',
         ),
         AppDestination(
           id: AppDestinationId.profile,
           label: 'Perfil',
           icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          group: AppDestinationGroup.account,
           description: 'Información de la cuenta y cierre de sesión.',
         ),
       ];

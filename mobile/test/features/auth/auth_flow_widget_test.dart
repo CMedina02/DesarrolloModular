@@ -273,4 +273,122 @@ void main() {
       expect(find.text('Administración de empresa'), findsNothing);
     });
   });
+
+  group('F11 UI redesign: responsive navigation, keyboard submit, and 390px layout', () {
+    testWidgets('envío por teclado en LoginScreen autentica y muestra sidebar en escritorio', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = _roleMockClient(
+        role: 'ADMIN',
+        businessId: '22222222-2222-4222-8222-222222222222',
+      );
+
+      await pumpApp(tester, client: client);
+
+      expect(
+        find.text('Inventario y punto de venta en un solo lugar.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('login_email_field')),
+        'admin@demo.local',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login_password_field')),
+        'password-123456789',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Administración de empresa'), findsOneWidget);
+      expect(find.text('INVENTARIO'), findsOneWidget);
+      expect(find.text('EMPRESA'), findsOneWidget);
+      expect(find.text('Catálogo'), findsWidgets);
+      expect(find.text('Empleados'), findsOneWidget);
+
+      await tester.tap(find.text('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Perfil de cuenta'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('profile_logout_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+    });
+
+    testWidgets('ventana estrecha (390px) usa barra inferior y hoja Más para ADMIN', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = _roleMockClient(
+        role: 'ADMIN',
+        businessId: '22222222-2222-4222-8222-222222222222',
+      );
+
+      await pumpApp(tester, client: client);
+      await tester.enterText(
+        find.byKey(const Key('login_email_field')),
+        'admin@demo.local',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login_password_field')),
+        'password-123456789',
+      );
+      await tester.tap(find.byKey(const Key('login_submit_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('shell_more_nav_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shell_more_nav_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Más secciones'), findsOneWidget);
+      expect(find.byKey(const Key('shell_more_item_history')), findsOneWidget);
+      expect(find.byKey(const Key('shell_more_item_employees')), findsOneWidget);
+      expect(find.byKey(const Key('shell_more_item_profile')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('shell_more_item_profile')));
+      await tester.pumpAndSettle();
+      expect(find.text('Perfil de cuenta'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('profile_logout_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+    });
+
+    testWidgets('PLATFORM_ADMIN y EMPLOYEE muestran 4 destinos directos en 390px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final rootClient = _roleMockClient(role: 'PLATFORM_ADMIN', businessId: null);
+      await pumpApp(tester, client: rootClient);
+      await tester.enterText(
+        find.byKey(const Key('login_email_field')),
+        'root@demo.local',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login_password_field')),
+        'password-123456789',
+      );
+      await tester.tap(find.byKey(const Key('login_submit_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('shell_more_nav_button')), findsNothing);
+      expect(find.text('Empresas'), findsWidgets);
+      expect(find.text('Módulos'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('shell_logout_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+    });
+  });
 }

@@ -3,7 +3,7 @@ info:
   title: DesarrolloModular API
   version: 1.0.0-draft
   description: |-
-    Contrato de Core e Inventario Comercial 1.0 para una instalación. Incluye la especificación planificada de Ventas, identificada con x-status: planned. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
+    Contrato de Core, Inventario Comercial 1.0 y Ventas para una instalación. Las operaciones en preparación se identifican con x-status: planned. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
 
     Cada operación protegida valida JWT, cuenta activa, rol y contexto. Un usuario de empresa solo accede a su business_id autorizado. Un recurso fuera de ese ámbito recibe 404. El ámbito se obtiene de la sesión y de la ruta autorizada. Las escrituras administrativas vuelven a verificar los permisos en su transacción. Las operaciones de Inventario también requieren empresa activa y módulo habilitado.
 
@@ -27,7 +27,7 @@ tags:
 - name: Inventario
   description: Catálogo, existencias e historial.
 - name: Ventas
-  description: Contrato planificado para confirmar ventas y consultar sus folios.
+  description: Confirmación de ventas y consulta de folios.
 paths:
   "/auth/login":
     post:
@@ -810,7 +810,6 @@ paths:
       - Ventas
       summary: Confirmar una venta
       operationId: createSale
-      x-status: planned
       description: |-
         Requiere Ventas e Inventario habilitados. Registra el método de pago informado por el vendedor. Acepta hasta 8 KiB de JSON sin compresión.
 

@@ -3,6 +3,16 @@ const columns = `
   stock_quantity, min_stock, is_active, created_at, updated_at
 `;
 
+async function lockProducts(client, businessId, productIds) {
+  const result = await client.query(
+    `SELECT id, sku, name, unit, sale_price, stock_quantity, min_stock, is_active
+     FROM products
+     WHERE business_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+    [businessId, productIds]
+  );
+  return result.rows;
+}
+
 export function createProducts(pool) {
   return {
     async list(businessId, { limit, offset, categoryId, isActive, lowStock, activeOnly }) {
@@ -42,13 +52,11 @@ export function createProducts(pool) {
     },
 
     async lockForUpdate(client, businessId, productId) {
-      const result = await client.query(
-        `SELECT unit, stock_quantity, min_stock, is_active FROM products
-         WHERE business_id = $1 AND id = $2 FOR UPDATE`,
-        [businessId, productId]
-      );
-      return result.rows[0];
+      const [product] = await lockProducts(client, businessId, [productId]);
+      return product;
     },
+
+    lockManyForUpdate: lockProducts,
 
     async setStock(client, businessId, productId, stockQuantity) {
       await client.query(

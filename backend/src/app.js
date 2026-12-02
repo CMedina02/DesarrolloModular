@@ -10,6 +10,7 @@ import { requireBusinessScope } from "./core/security/business-scope.js";
 import { createCategoryRouter } from "./modules/inventory/categories/routes.js";
 import { createMovementRouter } from "./modules/inventory/movements/routes.js";
 import { createProductRouter } from "./modules/inventory/products/routes.js";
+import { createSalesRouter } from "./modules/sales/routes.js";
 
 const bodyErrors = {
   "entity.parse.failed": [400, "VALIDATION_ERROR", "El cuerpo JSON no es válido."],
@@ -19,7 +20,7 @@ const bodyErrors = {
   "encoding.unsupported": [415, "UNSUPPORTED_MEDIA_TYPE", "Envía JSON sin compresión en application/json."],
 };
 
-export function createApp({ checkDatabase, auth, businesses, businessUsers, businessModules, authorizedWrite, categories, products, movements, webDirectory }) {
+export function createApp({ checkDatabase, auth, businesses, businessUsers, businessModules, authorizedWrite, categories, products, movements, sales, webDirectory }) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -49,6 +50,9 @@ export function createApp({ checkDatabase, auth, businesses, businessUsers, busi
   }));
 
   app.use("/api/v1/businesses", createModuleRouter({ businessModules, requireSession, authorizedWrite }));
+  app.use("/api/v1/businesses/:businessId/sales", createSalesRouter({
+    requireSession, authorizedWrite, businessModules, products, movements, sales,
+  }));
   const writeInventory = createModuleWrite(authorizedWrite, businessModules, inventoryModuleKey);
   app.use(
     "/api/v1/businesses/:businessId/inventory",

@@ -10,4 +10,8 @@ function requireJson(request, response, next) {
   return next();
 }
 
-export const jsonBody = [requireJson, express.json({ limit: "4kb", inflate: false })];
+export function createJsonBody(limit) {
+  return [requireJson, express.json({ limit, inflate: false })];
+}
+
+export const jsonBody = createJsonBody("4kb");

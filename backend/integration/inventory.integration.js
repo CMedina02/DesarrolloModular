@@ -53,6 +53,20 @@ function move(api, company, product, token, body, status = 201) {
   });
 }
 
+function checkout(api, company, { key = randomUUID(), token, body, status = 201 }) {
+  return api.call("POST", company.path + "/sales", {
+    token, body, status, headers: { "Idempotency-Key": key },
+  });
+}
+
+function cart(items, expectedTotal, payment = { method: "CARD" }) {
+  return {
+    items: items.map(([product, quantity]) => ({ product_id: product.id, quantity })),
+    expected_total: expectedTotal,
+    payment,
+  };
+}
+
 async function checkBalance(api, company, product, expected, movementCount) {
   const { data: current } = await api.call("GET", company.inventory + "/products/" + product.id, {
     token: company.ADMIN.token,
@@ -272,5 +286,141 @@ test("B11 · Integración de Inventario con PostgreSQL", { timeout: 90_000 }, as
         blocker.release();
       }
     }
+  });
+});
+
+test("B15 · Confirmación de Ventas con PostgreSQL", { timeout: 90_000 }, async (t) => {
+  const api = await startIntegration(t, process.env.INTEGRATION_DATABASE_URL);
+  const { access_token: platform } = await api.login(api.email);
+  const a = await provisionCompany(api, platform, "ventas-a");
+  const b = await provisionCompany(api, platform, "ventas-b");
+  const setModule = (key, enabled) => api.call("PUT", a.path + "/modules/" + key, {
+    token: platform, body: { enabled },
+  });
+
+  await t.test("valida acceso, carrito y módulos antes de registrar la venta", async () => {
+    const own = await newProduct(api, a, "CAJA-LOCAL");
+    const foreign = await newProduct(api, b, "CAJA-AJENO");
+    const body = cart([[own, "1"]], "19.90");
+    const token = a.EMPLOYEE.token;
+    await checkout(api, a, { body, status: 401 });
+    await checkout(api, a, { body, token: platform, status: 403 });
+    await checkout(api, b, { body, token, status: 404 });
+    await checkout(api, a, { body, token, status: 403 });
+    await setModule("sales", true);
+    await setModule("inventory", false);
+    await checkout(api, a, { body, token, status: 403 });
+    await setModule("inventory", true);
+    await checkout(api, a, { body, token, key: "no-es-un-uuid", status: 400 });
+    await checkout(api, a, { body: cart([[own, "1"], [own, "1"]], "39.80"), token, status: 400 });
+    await checkout(api, a, { body: cart([[foreign, "1"]], "19.90"), token, status: 404 });
+    await checkout(api, a, { body: { ...body, ignored: "x".repeat(5000) }, token, status: 400 });
+    await checkout(api, a, { body: { ...body, ignored: "x".repeat(8500) }, token, status: 413 });
+    const { rows: [count] } = await api.pool.query("SELECT count(*)::int AS sales FROM sales");
+    assert.equal(count.sales, 0);
+  });
+
+  await t.test("confirma las partidas redondeadas y reintenta con el mismo folio", async () => {
+    const first = await newProduct(api, a, "REDONDEO-1");
+    const second = await newProduct(api, a, "REDONDEO-2");
+    for (const product of [first, second]) {
+      await api.call("PATCH", a.inventory + "/products/" + product.id, {
+        token: a.ADMIN.token, body: { sale_price: "19.99" },
+      });
+      await move(api, a, product, a.EMPLOYEE.token, { movement_type: "IN", quantity: "1" });
+    }
+
+    const token = a.EMPLOYEE.token;
+    const key = randomUUID();
+    const body = cart([[first, "0.5"], [second, "0.500"]], "20.00", { method: "CASH", received_amount: "21.00" });
+    const outcomes = await Promise.all([1, 2].map(() => checkout(api, a, { token, key, body, status: null })));
+    assert.deepEqual(outcomes.map(({ status }) => status).sort(), [200, 201]);
+    const { data: receipt } = outcomes.find(({ status }) => status === 201);
+    assert.deepEqual(outcomes.find(({ status }) => status === 200).data, receipt);
+    assert.equal(receipt.folio, "VTA-000001");
+    assert.equal(receipt.seller_id, a.EMPLOYEE.id);
+    assert.equal(receipt.total, "20.00");
+    assert.deepEqual(receipt.payment, { method: "CASH", received_amount: "21.00", change_amount: "1.00" });
+    assert.deepEqual(receipt.items.map(({ line_total }) => line_total), ["10.00", "10.00"]);
+
+    for (const product of [first, second]) {
+      const [movement] = await checkBalance(api, a, product, "0.500", 2);
+      assert.equal(movement.id, receipt.items.find(({ product_id }) => product_id === product.id).movement_id);
+      assert.equal(movement.reason, "Venta VTA-000001");
+      assert.equal(movement.user_id, a.EMPLOYEE.id);
+    }
+    await api.call("PATCH", a.inventory + "/products/" + first.id, {
+      token: a.ADMIN.token, body: { sale_price: "89.90", name: "Nombre nuevo", is_active: false },
+    });
+    const retryBody = cart([[second, "0.5"], [{ id: first.id.toUpperCase() }, "0.500"]], "20.00", body.payment);
+    assert.deepEqual((await checkout(api, a, { token, key, body: retryBody, status: 200 })).data, receipt);
+    const changed = await checkout(api, a, { token, key, body: { ...body, expected_total: "20.01" }, status: 409 });
+    assert.equal(changed.data.error.code, "IDEMPOTENCY_CONFLICT");
+    await setModule("sales", false);
+    await checkout(api, a, { token, key, body, status: 403 });
+    await setModule("sales", true);
+  });
+
+  await t.test("conserva el carrito y el stock ante falta de unidades o cambio de total", async () => {
+    const product = await newProduct(api, a, "DISPONIBLE");
+    const empty = await newProduct(api, a, "SIN-UNIDADES");
+    await move(api, a, product, a.ADMIN.token, { movement_type: "IN", quantity: "2" });
+    const token = a.ADMIN.token;
+    const key = randomUUID();
+    const insufficient = await checkout(api, a, { token, key, body: cart([[product, "1"], [empty, "1"]], "39.80"), status: 409 });
+    assert.equal(insufficient.data.error.code, "INSUFFICIENT_STOCK");
+    const price = await checkout(api, a, { token, key, body: cart([[product, "1"]], "18.00"), status: 409 });
+    assert.equal(price.data.error.code, "SALE_TOTAL_CHANGED");
+    await checkout(api, a, { token, key, body: cart([[product, "1"]], "19.90", { method: "CASH", received_amount: "19.00" }), status: 400 });
+    await checkBalance(api, a, product, "2.000", 1);
+    await checkBalance(api, a, empty, "0.000", 0);
+    const { data: receipt } = await checkout(api, a, { token, key, body: cart([[product, "1"]], "19.90") });
+    assert.equal(receipt.folio, "VTA-000002");
+    assert.deepEqual(receipt.payment, { method: "CARD" });
+  });
+
+  await t.test("dos cajas no pueden confirmar la misma última unidad", async () => {
+    const product = await newProduct(api, a, "ULTIMA-UNIDAD");
+    await move(api, a, product, a.ADMIN.token, { movement_type: "IN", quantity: "1" });
+    const body = cart([[product, "1"]], "19.90", { method: "TRANSFER" });
+    const results = await Promise.all([a.ADMIN.token, a.EMPLOYEE.token].map((token) =>
+      checkout(api, a, { token, body, status: null })
+    ));
+    assert.deepEqual(results.map(({ status }) => status).sort(), [201, 409]);
+    assert.equal(results.find(({ status }) => status === 409).data.error.code, "INSUFFICIENT_STOCK");
+    const [exit] = await checkBalance(api, a, product, "0.000", 2);
+    assert.equal(exit.id, results.find(({ status }) => status === 201).data.items[0].movement_id);
+  });
+
+  await t.test("un error posterior a los movimientos revierte venta, saldos y folio", async () => {
+    const product = await newProduct(api, a, "VENTA-REVERSA");
+    await move(api, a, product, a.ADMIN.token, { movement_type: "IN", quantity: "1" });
+    await api.pool.query(`
+      CREATE FUNCTION b15_reject_item() RETURNS TRIGGER AS $$
+      BEGIN
+        RAISE EXCEPTION 'Fallo simulado de partida B15';
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER b15_reject_item BEFORE INSERT ON sale_items
+        FOR EACH ROW EXECUTE FUNCTION b15_reject_item();
+    `);
+    const token = a.ADMIN.token;
+    const key = randomUUID();
+    const body = cart([[product, "1"]], "19.90");
+    try {
+      const failure = await checkout(api, a, { token, key, body, status: 500 });
+      assert.equal(failure.data.error.code, "INTERNAL_ERROR");
+      await checkBalance(api, a, product, "1.000", 1);
+      const { rows: [state] } = await api.pool.query(
+        `SELECT last_number, EXISTS (SELECT 1 FROM sales WHERE idempotency_key = $2) AS saved
+         FROM sales_folio_counters WHERE business_id = $1`, [a.id, key]
+      );
+      assert.deepEqual(state, { last_number: "3", saved: false });
+    } finally {
+      await api.pool.query("DROP TRIGGER b15_reject_item ON sale_items");
+    }
+    const { data: receipt } = await checkout(api, a, { token, key, body });
+    assert.equal(receipt.folio, "VTA-000004");
+    await checkBalance(api, a, product, "0.000", 2);
   });
 });

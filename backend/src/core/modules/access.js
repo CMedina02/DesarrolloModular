@@ -16,10 +16,12 @@ export function requireEnabledModule(businessModules, key) {
   };
 }
 
-export function createModuleWrite(authorizedWrite, businessModules, key) {
+export function createModuleWrite(authorizedWrite, businessModules, ...keys) {
   return (session, businessId, operation) => authorizedWrite(session, async (client) => {
-    if (!(await businessModules.lockEnabled(client, businessId, key))) {
-      throw new ModuleDisabledError();
+    for (const key of keys) {
+      if (!(await businessModules.lockEnabled(client, businessId, key))) {
+        throw new ModuleDisabledError();
+      }
     }
 
     return operation(client);

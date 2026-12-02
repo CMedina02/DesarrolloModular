@@ -3,7 +3,7 @@ info:
   title: DesarrolloModular API
   version: 1.0.0-draft
   description: |-
-    Contrato inicial de Core e Inventario Comercial 1.0 para una instalación. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
+    Contrato de Core e Inventario Comercial 1.0 para una instalación. Incluye la especificación planificada de Ventas, identificada con x-status: planned. Representa identificadores como cadenas UUID y fechas como marcas de tiempo RFC 3339.
 
     Cada operación protegida valida JWT, cuenta activa, rol y contexto. Un usuario de empresa solo accede a su business_id autorizado. Un recurso fuera de ese ámbito recibe 404. El ámbito se obtiene de la sesión y de la ruta autorizada. Las escrituras administrativas vuelven a verificar los permisos en su transacción. Las operaciones de Inventario también requieren empresa activa y módulo habilitado.
 
@@ -26,6 +26,8 @@ tags:
   description: Disponibilidad de funcionalidades por empresa.
 - name: Inventario
   description: Catálogo, existencias e historial.
+- name: Ventas
+  description: Contrato planificado para confirmar ventas y consultar sus folios.
 paths:
   "/auth/login":
     post:
@@ -793,6 +795,176 @@ paths:
           "$ref": "#/components/responses/UnsupportedMediaType"
         '500':
           "$ref": "#/components/responses/InternalError"
+  "/businesses/{business_id}/sales":
+    parameters:
+    - "$ref": "#/components/parameters/BusinessId"
+    post:
+      tags:
+      - Ventas
+      summary: Confirmar una venta
+      operationId: createSale
+      x-status: planned
+      description: |-
+        Requiere Ventas e Inventario habilitados. Registra el método de pago informado por el vendedor. Acepta hasta 8 KiB de JSON sin compresión.
+
+        Deduce el vendedor de la sesión y obtiene los precios del catálogo dentro de la transacción. Calcula cada importe como precio unitario por cantidad, redondeado a centavos con mitad hacia arriba, y suma los importes en MXN. Si el total difiere de expected_total, devuelve SALE_TOTAL_CHANGED. En efectivo, received_amount debe cubrir el total confirmado.
+
+        Confirma folio, partidas y una salida por producto en la misma transacción. Cada partida conserva el nombre, SKU, unidad, precio y movimiento asociados. Si falla una partida, se revierten la venta y todas las salidas.
+
+        La clave pertenece a la empresa y vendedor. Repetir la misma solicitud confirmada con la misma clave devuelve la venta original con 200, incluso si cambiaron los precios o el stock, siempre que el vendedor conserve acceso y ambos módulos estén habilitados. Se comparan los productos sin importar su orden y los valores decimales normalizados. Reutilizar una clave confirmada con datos distintos devuelve IDEMPOTENCY_CONFLICT.
+      x-roles:
+      - ADMIN
+      - EMPLOYEE
+      parameters:
+      - "$ref": "#/components/parameters/SaleIdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SaleCreate"
+            example:
+              items:
+              - product_id: "30000000-0000-4000-8000-000000000001"
+                quantity: "2"
+              expected_total: "198.00"
+              payment:
+                method: CASH
+                received_amount: "200.00"
+      responses:
+        '201':
+          description: Venta confirmada y salidas registradas.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Sale"
+              example:
+                id: "50000000-0000-4000-8000-000000000001"
+                business_id: "10000000-0000-4000-8000-000000000001"
+                folio: VTA-000001
+                seller_id: "60000000-0000-4000-8000-000000000001"
+                seller_name: "Operación Demo"
+                created_at: "2026-12-02T16:30:00Z"
+                currency: MXN
+                total: "198.00"
+                payment:
+                  method: CASH
+                  received_amount: "200.00"
+                  change_amount: "2.00"
+                items:
+                - product_id: "30000000-0000-4000-8000-000000000001"
+                  sku: "MAR-001"
+                  name: "Martillo de demostración"
+                  unit: PZA
+                  quantity: "2.000"
+                  unit_price: "99.00"
+                  line_total: "198.00"
+                  movement_id: "70000000-0000-4000-8000-000000000001"
+        '200':
+          description: Venta confirmada anteriormente con la misma clave y los mismos datos.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Sale"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/SalesForbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/SaleConflict"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+    get:
+      tags:
+      - Ventas
+      summary: Consultar el historial de ventas
+      operationId: listSales
+      x-status: planned
+      description: Ordena por created_at descendente y luego por id descendente. Requiere Ventas habilitado para la empresa.
+      x-roles:
+      - ADMIN
+      parameters:
+      - "$ref": "#/components/parameters/Limit"
+      - "$ref": "#/components/parameters/Offset"
+      - name: from
+        in: query
+        description: Inicio inclusivo. Requiere fecha, hora y zona horaria.
+        schema:
+          "$ref": "#/components/schemas/Timestamp"
+      - name: to
+        in: query
+        description: Fin exclusivo y posterior a from si ambos se indican. Requiere fecha, hora y zona horaria.
+        schema:
+          "$ref": "#/components/schemas/Timestamp"
+      - name: seller_id
+        in: query
+        description: Filtra por vendedor, incluso si está inactivo. Un vendedor inexistente o ajeno devuelve una lista vacía.
+        schema:
+          "$ref": "#/components/schemas/Uuid"
+      - name: folio
+        in: query
+        description: Coincidencia exacta con el folio de la empresa.
+        schema:
+          "$ref": "#/components/schemas/SaleFolio"
+      responses:
+        '200':
+          description: Página de ventas confirmadas.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SaleList"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/SalesForbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+  "/businesses/{business_id}/sales/{sale_id}":
+    parameters:
+    - "$ref": "#/components/parameters/BusinessId"
+    - name: sale_id
+      in: path
+      required: true
+      schema:
+        "$ref": "#/components/schemas/Uuid"
+    get:
+      tags:
+      - Ventas
+      summary: Consultar el detalle de una venta
+      operationId: getSale
+      x-status: planned
+      description: Devuelve la venta con sus partidas y los valores registrados al confirmarla. Requiere Ventas habilitado para la empresa.
+      x-roles:
+      - ADMIN
+      responses:
+        '200':
+          description: Detalle de la venta confirmada.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Sale"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/SalesForbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          "$ref": "#/components/responses/InternalError"
 components:
   securitySchemes:
     bearerAuth:
@@ -842,6 +1014,13 @@ components:
         minimum: 0
         maximum: 9007199254740991
         default: 0
+    SaleIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID nuevo por intento de compra. Reutiliza la misma clave y el mismo carrito si el resultado de la confirmación queda incierto.
+      schema:
+        "$ref": "#/components/schemas/Uuid"
   responses:
     BadRequest:
       description: Solicitud inválida, incluidos campos, formatos o cantidades incompatibles con la unidad.
@@ -893,6 +1072,43 @@ components:
             error:
               code: CONFLICT
               message: La operación entra en conflicto con el estado actual.
+    SalesForbidden:
+      description: El rol carece de permiso o un módulo requerido está deshabilitado.
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+          example:
+            error:
+              code: FORBIDDEN
+              message: La operación no está disponible para la sesión actual.
+    SaleConflict:
+      description: El estado actual impide confirmar la venta. Usa error.code para identificar cómo recuperar el carrito.
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+          examples:
+            insufficientStock:
+              value:
+                error:
+                  code: INSUFFICIENT_STOCK
+                  message: El producto MAR-001 no tiene existencias suficientes.
+            inactiveProduct:
+              value:
+                error:
+                  code: PRODUCT_INACTIVE
+                  message: El producto MAR-001 está inactivo.
+            changedTotal:
+              value:
+                error:
+                  code: SALE_TOTAL_CHANGED
+                  message: El total cambió. Actualiza los precios antes de confirmar.
+            reusedKey:
+              value:
+                error:
+                  code: IDEMPOTENCY_CONFLICT
+                  message: Esta clave ya identifica una venta con otros datos.
     PayloadTooLarge:
       description: El cuerpo de la solicitud supera el máximo permitido.
       content:
@@ -1523,6 +1739,155 @@ components:
           type: string
           minLength: 1
           pattern: "\\S"
+    SaleAmount:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,22})\.[0-9]{2}$'
+      description: Importe no negativo en MXN con exactamente dos decimales.
+      examples:
+      - '198.00'
+    SaleFolio:
+      type: string
+      pattern: '^VTA-[0-9]{6,}$'
+      description: Folio observable por el usuario, único dentro de su empresa.
+      examples:
+      - VTA-000001
+    SaleItemCreate:
+      type: object
+      additionalProperties: false
+      required: [product_id, quantity]
+      properties:
+        product_id:
+          "$ref": "#/components/schemas/Uuid"
+        quantity:
+          "$ref": "#/components/schemas/PositiveQuantity"
+    SaleCashPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [method, received_amount]
+      properties:
+        method:
+          const: CASH
+        received_amount:
+          "$ref": "#/components/schemas/SaleAmount"
+    SaleNonCashPayment:
+      type: object
+      additionalProperties: false
+      required: [method]
+      properties:
+        method:
+          type: string
+          enum: [CARD, TRANSFER]
+    SaleCashPayment:
+      type: object
+      additionalProperties: false
+      required: [method, received_amount, change_amount]
+      properties:
+        method:
+          const: CASH
+        received_amount:
+          "$ref": "#/components/schemas/SaleAmount"
+        change_amount:
+          "$ref": "#/components/schemas/SaleAmount"
+    SaleCreate:
+      type: object
+      additionalProperties: false
+      required: [items, expected_total, payment]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Una partida por product_id. Consolida las cantidades de un mismo producto antes de confirmar.
+          items:
+            "$ref": "#/components/schemas/SaleItemCreate"
+        expected_total:
+          "$ref": "#/components/schemas/SaleAmount"
+          description: Total que el comprador vio en caja. El servidor recalcula el importe.
+        payment:
+          oneOf:
+          - "$ref": "#/components/schemas/SaleCashPaymentRequest"
+          - "$ref": "#/components/schemas/SaleNonCashPayment"
+    SaleItem:
+      type: object
+      additionalProperties: false
+      required: [product_id, sku, name, unit, quantity, unit_price, line_total, movement_id]
+      properties:
+        product_id:
+          "$ref": "#/components/schemas/Uuid"
+        sku:
+          type: string
+          minLength: 1
+          maxLength: 60
+        name:
+          type: string
+          minLength: 1
+          maxLength: 180
+        unit:
+          "$ref": "#/components/schemas/Unit"
+        quantity:
+          "$ref": "#/components/schemas/PositiveQuantity"
+        unit_price:
+          "$ref": "#/components/schemas/Price"
+        line_total:
+          "$ref": "#/components/schemas/SaleAmount"
+        movement_id:
+          "$ref": "#/components/schemas/Uuid"
+          description: Identificador de la salida OUT asociada a la partida.
+    SaleSummary:
+      type: object
+      required: [id, business_id, folio, seller_id, seller_name, created_at, currency, total, payment]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        business_id:
+          "$ref": "#/components/schemas/Uuid"
+        folio:
+          "$ref": "#/components/schemas/SaleFolio"
+        seller_id:
+          "$ref": "#/components/schemas/Uuid"
+        seller_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Nombre del vendedor registrado al confirmar.
+        created_at:
+          "$ref": "#/components/schemas/Timestamp"
+        currency:
+          const: MXN
+        total:
+          "$ref": "#/components/schemas/SaleAmount"
+        payment:
+          oneOf:
+          - "$ref": "#/components/schemas/SaleCashPayment"
+          - "$ref": "#/components/schemas/SaleNonCashPayment"
+    Sale:
+      allOf:
+      - "$ref": "#/components/schemas/SaleSummary"
+      - type: object
+        required: [items]
+        properties:
+          items:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items:
+              "$ref": "#/components/schemas/SaleItem"
+    SaleList:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SaleSummary"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
     Error:
       type: object
       additionalProperties: false

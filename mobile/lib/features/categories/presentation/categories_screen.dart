@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/category.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 import 'package:inventario_comercial/features/categories/application/categories_providers.dart';
@@ -133,20 +135,25 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           : null,
       body: Column(
         children: [
+          AppPageHeader(
+            title: 'Categorías',
+            subtitle: _canWrite
+                ? 'Organiza tu catálogo de inventario por familia o departamento.'
+                : 'Categorías disponibles en tu empresa.',
+          ),
           if (_actionError != null)
-            MaterialBanner(
-              key: const Key('category_action_error'),
-              backgroundColor: theme.colorScheme.errorContainer,
-              content: Text(
-                _actionError!,
-                style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.sm,
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => setState(() => _actionError = null),
-                  child: const Text('Cerrar'),
-                ),
-              ],
+              child: AppErrorBanner(
+                key: const Key('category_action_error'),
+                message: _actionError!,
+                onDismiss: () => setState(() => _actionError = null),
+              ),
             ),
           Expanded(
             child: pageAsync.when(
@@ -155,56 +162,31 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 final message = error is ApiException
                     ? error.userMessage
                     : 'No se pudieron cargar las categorías.';
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 40,
-                          color: theme.colorScheme.error,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(message, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _refreshCategories,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Reintentar'),
-                        ),
-                      ],
-                    ),
+                return AppStateCard(
+                  icon: Icons.error_outline,
+                  iconColor: theme.colorScheme.error,
+                  title: 'No se pudieron cargar las categorías',
+                  message: message,
+                  action: FilledButton.icon(
+                    onPressed: _refreshCategories,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
                   ),
                 );
               },
               data: (page) {
                 if (page.items.isEmpty && _offset == 0) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.category_outlined,
-                            size: 48,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text('No hay categorías registradas todavía.'),
-                          if (_canWrite) ...[
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: () => _openFormDialog(),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Crear primera categoría'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                  return AppStateCard(
+                    icon: Icons.category_outlined,
+                    title: 'Sin categorías',
+                    message: 'No hay categorías registradas todavía.',
+                    action: _canWrite
+                        ? FilledButton.icon(
+                            onPressed: () => _openFormDialog(),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Crear primera categoría'),
+                          )
+                        : null,
                   );
                 }
 
@@ -212,17 +194,41 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   children: [
                     Expanded(
                       child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.sm,
+                          AppSpacing.lg,
+                          88,
+                        ),
                         itemCount: page.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
                           final category = page.items[index];
                           return Card(
-                            color: theme.colorScheme.surfaceContainerLow,
                             child: ListTile(
-                              leading: const Icon(Icons.category_outlined),
-                              title: Text(category.name),
-                              subtitle: Text('ID: ${category.id}'),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                                vertical: AppSpacing.xs,
+                              ),
+                              leading: const AppBrandMark(
+                                size: 38,
+                                icon: Icons.category_outlined,
+                                backgroundColor: AppColors.primaryContainer,
+                                foregroundColor: AppColors.primaryDark,
+                              ),
+                              title: Text(
+                                category.name,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              subtitle: Text(
+                                'ID: ${category.id}',
+                                style: AppTextStyles.mono(
+                                  theme.textTheme.bodySmall,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                               onTap: () => _openDetailDialog(category),
                               trailing: _canWrite
                                   ? Wrap(
@@ -247,37 +253,28 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                                         ),
                                       ],
                                     )
-                                  : const Icon(Icons.chevron_right),
+                                  : const Icon(
+                                      Icons.chevron_right,
+                                      color: AppColors.textMuted,
+                                    ),
                             ),
                           );
                         },
                       ),
                     ),
                     if (_offset > 0 || page.hasMore)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            OutlinedButton(
-                              onPressed: _offset > 0
-                                  ? () => setState(
-                                        () => _offset = (_offset - _pageSize)
-                                            .clamp(0, _offset),
-                                      )
-                                  : null,
-                              child: const Text('Anterior'),
-                            ),
-                            Text('Mostrando desde ${_offset + 1}'),
-                            OutlinedButton(
-                              onPressed: page.hasMore
-                                  ? () =>
-                                      setState(() => _offset += _pageSize)
-                                  : null,
-                              child: const Text('Siguiente'),
-                            ),
-                          ],
-                        ),
+                      AppPaginationBar(
+                        offset: _offset,
+                        hasMore: page.hasMore,
+                        onPrevious: _offset > 0
+                            ? () => setState(
+                                  () => _offset = (_offset - _pageSize)
+                                      .clamp(0, _offset),
+                                )
+                            : null,
+                        onNext: page.hasMore
+                            ? () => setState(() => _offset += _pageSize)
+                            : null,
                       ),
                   ],
                 );

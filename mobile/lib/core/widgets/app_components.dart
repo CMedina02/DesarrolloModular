@@ -262,3 +262,155 @@ class AppStateCard extends StatelessWidget {
     );
   }
 }
+
+/// Consistent section header bar for feature screens.
+class AppPageHeader extends StatelessWidget {
+  const AppPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Clean surface container for screen filters and selectors.
+class AppFilterSurface extends StatelessWidget {
+  const AppFilterSurface({
+    super.key,
+    required this.child,
+    this.margin = const EdgeInsets.fromLTRB(
+      AppSpacing.lg,
+      AppSpacing.sm,
+      AppSpacing.lg,
+      AppSpacing.sm,
+    ),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: margin,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Standardized pagination bar that stays overflow-free on 390px viewports.
+class AppPaginationBar extends StatelessWidget {
+  const AppPaginationBar({
+    super.key,
+    required this.offset,
+    required this.hasMore,
+    required this.onPrevious,
+    required this.onNext,
+    this.prevKey,
+    this.nextKey,
+  });
+
+  final int offset;
+  final bool hasMore;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final Key? prevKey;
+  final Key? nextKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          OutlinedButton.icon(
+            key: prevKey,
+            onPressed: onPrevious,
+            icon: const Icon(Icons.chevron_left, size: 18),
+            label: const Text('Anterior'),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Text(
+                'Mostrando desde ${offset + 1}',
+                style: AppTextStyles.tabular(theme.textTheme.bodySmall),
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          OutlinedButton.icon(
+            key: nextKey,
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right, size: 18),
+            iconAlignment: IconAlignment.end,
+            label: const Text('Siguiente'),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/movement.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/movements/application/movements_providers.dart';
 
 /// Read-only movement history screen for `ADMIN` (`GET /inventory/movements`).
@@ -74,6 +76,8 @@ class _MovementsHistoryScreenState
     });
   }
 
+  int _filterResetTick = 0;
+
   void _clearFilters() {
     setState(() {
       _selectedProductId = null;
@@ -81,6 +85,7 @@ class _MovementsHistoryScreenState
       _fromDate = null;
       _toDate = null;
       _offset = 0;
+      _filterResetTick++;
     });
   }
 
@@ -179,124 +184,136 @@ class _MovementsHistoryScreenState
     final productMap = <String, Product>{
       for (final p in productsAsync.asData?.value ?? const <Product>[]) p.id: p,
     };
-    final theme = Theme.of(context);
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 230,
-                child: DropdownButtonFormField<String?>(
-                  key: const Key('history_product_filter'),
-                  initialValue: _selectedProductId,
-                  isExpanded: true,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Producto',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Todos'),
-                    ),
-                    ...productMap.values.map(
-                      (p) => DropdownMenuItem<String?>(
-                        value: p.id,
-                        child: Text(
-                          '${p.name}${p.isActive ? '' : ' (Inactivo)'}',
+        const AppPageHeader(
+          title: 'Historial de movimientos',
+          subtitle: 'Consulta auditable de entradas, salidas y ajustes.',
+        ),
+        AppFilterSurface(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 460;
+              final productWidth = narrow ? constraints.maxWidth : 220.0;
+              final typeWidth = narrow ? constraints.maxWidth : 190.0;
+
+              return Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: productWidth,
+                    child: KeyedSubtree(
+                      key: ValueKey('history_product_$_filterResetTick'),
+                      child: DropdownButtonFormField<String?>(
+                        key: const Key('history_product_filter'),
+                        initialValue: _selectedProductId,
+                        isExpanded: true,
+                        isDense: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Producto',
                         ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Todos'),
+                          ),
+                          ...productMap.values.map(
+                            (p) => DropdownMenuItem<String?>(
+                              value: p.id,
+                              child: Text(
+                                '${p.name}${p.isActive ? '' : ' (Inactivo)'}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          setState(() {
+                            _selectedProductId = value;
+                            _offset = 0;
+                          });
+                        },
                       ),
                     ),
-                  ],
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedProductId = value;
-                      _offset = 0;
-                    });
-                  },
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: DropdownButtonFormField<MovementType?>(
-                  key: const Key('history_type_filter'),
-                  initialValue: _selectedType,
-                  isExpanded: true,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo',
-                    border: OutlineInputBorder(),
                   ),
-                  items: const [
-                    DropdownMenuItem<MovementType?>(
-                      value: null,
-                      child: Text('Todos'),
+                  SizedBox(
+                    width: typeWidth,
+                    child: KeyedSubtree(
+                      key: ValueKey('history_type_$_filterResetTick'),
+                      child: DropdownButtonFormField<MovementType?>(
+                        key: const Key('history_type_filter'),
+                        initialValue: _selectedType,
+                        isExpanded: true,
+                        isDense: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo',
+                        ),
+                        items: const [
+                          DropdownMenuItem<MovementType?>(
+                            value: null,
+                            child: Text('Todos'),
+                          ),
+                          DropdownMenuItem<MovementType?>(
+                            value: MovementType.entry,
+                            child: Text('IN (Entrada)'),
+                          ),
+                          DropdownMenuItem<MovementType?>(
+                            value: MovementType.exit,
+                            child: Text('OUT (Salida)'),
+                          ),
+                          DropdownMenuItem<MovementType?>(
+                            value: MovementType.adjustment,
+                            child: Text('ADJUSTMENT (Ajuste)'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          setState(() {
+                            _selectedType = value;
+                            _offset = 0;
+                          });
+                        },
+                      ),
                     ),
-                    DropdownMenuItem<MovementType?>(
-                      value: MovementType.entry,
-                      child: Text('IN (Entrada)'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('history_from_button'),
+                    onPressed: () => _pickDate(isFrom: true),
+                    icon: const Icon(Icons.date_range, size: 18),
+                    label: Text('Desde: ${_formatDateLabel(_fromDate)}'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('history_to_button'),
+                    onPressed: () => _pickDate(isFrom: false),
+                    icon: const Icon(Icons.event, size: 18),
+                    label: Text('Hasta (excl.): ${_formatDateLabel(_toDate)}'),
+                  ),
+                  if (_hasActiveFilters)
+                    TextButton.icon(
+                      key: const Key('history_clear_filters_button'),
+                      onPressed: _clearFilters,
+                      icon: const Icon(Icons.clear),
+                      label: const Text('Limpiar filtros'),
                     ),
-                    DropdownMenuItem<MovementType?>(
-                      value: MovementType.exit,
-                      child: Text('OUT (Salida)'),
-                    ),
-                    DropdownMenuItem<MovementType?>(
-                      value: MovementType.adjustment,
-                      child: Text('ADJUSTMENT (Ajuste)'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedType = value;
-                      _offset = 0;
-                    });
-                  },
-                ),
-              ),
-              OutlinedButton.icon(
-                key: const Key('history_from_button'),
-                onPressed: () => _pickDate(isFrom: true),
-                icon: const Icon(Icons.date_range, size: 18),
-                label: Text('Desde: ${_formatDateLabel(_fromDate)}'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('history_to_button'),
-                onPressed: () => _pickDate(isFrom: false),
-                icon: const Icon(Icons.event, size: 18),
-                label: Text('Hasta (excl.): ${_formatDateLabel(_toDate)}'),
-              ),
-              if (_hasActiveFilters)
-                TextButton.icon(
-                  key: const Key('history_clear_filters_button'),
-                  onPressed: _clearFilters,
-                  icon: const Icon(Icons.clear),
-                  label: const Text('Limpiar filtros'),
-                ),
-            ],
+                ],
+              );
+            },
           ),
         ),
         if (_hasInvalidDateRange)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Container(
-              key: const Key('history_date_error'),
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'La fecha "Hasta" (exclusiva) debe ser posterior a la fecha "Desde" (inclusiva).',
-                style: TextStyle(color: theme.colorScheme.onErrorContainer),
-              ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: AppErrorBanner(
+              key: Key('history_date_error'),
+              message:
+                  'La fecha "Hasta" (exclusiva) debe ser posterior a la fecha "Desde" (inclusiva).',
             ),
           ),
         Expanded(
@@ -352,52 +369,26 @@ class _HistoryListBody extends ConsumerWidget {
         final message = error is ApiException
             ? error.userMessage
             : 'No se pudo consultar el historial de movimientos.';
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  size: 40,
-                  color: theme.colorScheme.error,
-                ),
-                const SizedBox(height: 12),
-                Text(message, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const Key('history_retry_button'),
-                  onPressed: () =>
-                      ref.invalidate(movementsHistoryProvider(query)),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Reintentar'),
-                ),
-              ],
-            ),
+        return AppStateCard(
+          icon: Icons.error_outline,
+          iconColor: theme.colorScheme.error,
+          title: 'Error al consultar historial',
+          message: message,
+          action: FilledButton.icon(
+            key: const Key('history_retry_button'),
+            onPressed: () => ref.invalidate(movementsHistoryProvider(query)),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Reintentar'),
           ),
         );
       },
       data: (page) {
         if (page.items.isEmpty && offset == 0) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.history,
-                    size: 48,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'No hay movimientos registrados para los filtros seleccionados.',
-                  ),
-                ],
-              ),
-            ),
+          return const AppStateCard(
+            icon: Icons.history,
+            title: 'Sin movimientos',
+            message:
+                'No hay movimientos registrados para los filtros seleccionados.',
           );
         }
 
@@ -405,22 +396,55 @@ class _HistoryListBody extends ConsumerWidget {
           children: [
             Expanded(
               child: ListView.separated(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
                 itemCount: page.items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
                 itemBuilder: (context, index) {
                   final movement = page.items[index];
                   final product = productMap[movement.productId];
                   final productLabel = product != null
                       ? '${product.name} (${product.sku})'
                       : movement.productId;
+                  final (icon, bg, fg) = switch (movement.movementType) {
+                    MovementType.entry => (
+                      Icons.arrow_downward,
+                      AppColors.successContainer,
+                      AppColors.success,
+                    ),
+                    MovementType.exit => (
+                      Icons.arrow_upward,
+                      AppColors.warningContainer,
+                      AppColors.warning,
+                    ),
+                    MovementType.adjustment => (
+                      Icons.tune,
+                      AppColors.primaryContainer,
+                      AppColors.primaryDark,
+                    ),
+                  };
 
                   return Card(
-                    color: theme.colorScheme.surfaceContainerLow,
                     child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.xs,
+                      ),
+                      leading: AppBrandMark(
+                        size: 38,
+                        icon: icon,
+                        backgroundColor: bg,
+                        foregroundColor: fg,
+                      ),
                       onTap: () => onTapItem(movement),
                       title: Text(
                         '${movement.movementType.apiValue} · $productLabel',
+                        style: theme.textTheme.titleSmall,
                       ),
                       subtitle: Text(
                         '${formatTimestamp(movement.createdAt)}\n'
@@ -428,33 +452,26 @@ class _HistoryListBody extends ConsumerWidget {
                         'Delta: ${movement.quantityDelta} · '
                         'Después: ${movement.stockAfter}'
                         '${movement.reason != null ? '\nMotivo: ${movement.reason}' : ''}',
+                        style: AppTextStyles.tabular(theme.textTheme.bodySmall),
                       ),
                       isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   );
                 },
               ),
             ),
             if (offset > 0 || page.hasMore)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    OutlinedButton(
-                      key: const Key('history_prev_page'),
-                      onPressed: offset > 0 ? onPreviousPage : null,
-                      child: const Text('Anterior'),
-                    ),
-                    Text('Mostrando desde ${offset + 1}'),
-                    OutlinedButton(
-                      key: const Key('history_next_page'),
-                      onPressed: page.hasMore ? onNextPage : null,
-                      child: const Text('Siguiente'),
-                    ),
-                  ],
-                ),
+              AppPaginationBar(
+                offset: offset,
+                hasMore: page.hasMore,
+                prevKey: const Key('history_prev_page'),
+                nextKey: const Key('history_next_page'),
+                onPrevious: offset > 0 ? onPreviousPage : null,
+                onNext: page.hasMore ? onNextPage : null,
               ),
           ],
         );

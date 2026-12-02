@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 import 'package:inventario_comercial/features/categories/application/categories_providers.dart';
 import 'package:inventario_comercial/features/products/application/product_validators.dart';
@@ -161,10 +162,9 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_errorMessage != null) ...[
-                  Text(
-                    _errorMessage!,
+                  AppErrorBanner(
                     key: const Key('product_form_error'),
-                    style: TextStyle(color: theme.colorScheme.error),
+                    message: _errorMessage!,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -191,9 +191,9 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     return DropdownButtonFormField<String>(
                       key: const Key('product_category_field'),
                       initialValue: validSelected,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Categoría',
-                        border: OutlineInputBorder(),
                       ),
                       items: categories
                           .map(

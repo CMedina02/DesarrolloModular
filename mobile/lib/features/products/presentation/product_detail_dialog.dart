@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/products/application/products_providers.dart';
 
 /// Product detail dialog fetching `GET /businesses/{business_id}/inventory/products/{id}`.
@@ -36,31 +38,66 @@ class ProductDetailDialog extends ConsumerWidget {
             height: 100,
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => Text(
-            error is ApiException
+          error: (error, _) => AppErrorBanner(
+            message: error is ApiException
                 ? error.userMessage
                 : 'No se pudo cargar el detalle del producto.',
           ),
           data: (product) => SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    AppStatusBadge(
+                      label: product.isActive ? 'Activo' : 'Inactivo',
+                      tone: product.isActive
+                          ? AppStatusTone.success
+                          : AppStatusTone.neutral,
+                      icon: product.isActive
+                          ? Icons.check_circle_outline
+                          : Icons.block,
+                    ),
+                    AppStatusBadge(
+                      label: product.unit.apiValue,
+                      tone: AppStatusTone.info,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const Divider(),
+                const SizedBox(height: AppSpacing.md),
                 _DetailRow(label: 'Nombre', value: product.name),
-                _DetailRow(label: 'SKU', value: product.sku),
+                _DetailRow(label: 'SKU', value: product.sku, isMono: true),
                 _DetailRow(label: 'Unidad', value: product.unit.apiValue),
-                _DetailRow(label: 'Precio costo', value: product.costPrice),
-                _DetailRow(label: 'Precio venta', value: product.salePrice),
-                _DetailRow(label: 'Stock mínimo', value: product.minStock),
+                _DetailRow(
+                  label: 'Precio costo',
+                  value: product.costPrice,
+                  isTabular: true,
+                ),
+                _DetailRow(
+                  label: 'Precio venta',
+                  value: product.salePrice,
+                  isTabular: true,
+                ),
+                _DetailRow(
+                  label: 'Stock mínimo',
+                  value: product.minStock,
+                  isTabular: true,
+                ),
                 _DetailRow(
                   label: 'Existencia actual',
                   value: product.stockQuantity,
+                  isTabular: true,
                 ),
                 _DetailRow(
-                  label: 'Estado',
-                  value: product.isActive ? 'Activo' : 'Inactivo',
+                  label: 'Categoría ID',
+                  value: product.categoryId,
+                  isMono: true,
                 ),
-                _DetailRow(label: 'Categoría ID', value: product.categoryId),
               ],
             ),
           ),
@@ -102,31 +139,40 @@ class _DetailRow extends StatelessWidget {
   const _DetailRow({
     required this.label,
     required this.value,
+    this.isTabular = false,
+    this.isMono = false,
   });
 
   final String label;
   final String value;
+  final bool isTabular;
+  final bool isMono;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    var valueStyle = theme.textTheme.bodyMedium;
+    if (isMono) {
+      valueStyle = AppTextStyles.mono(valueStyle);
+    } else if (isTabular) {
+      valueStyle = AppTextStyles.tabular(valueStyle)?.copyWith(
+        fontWeight: FontWeight.w600,
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 130,
-            child: Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          Expanded(
-            child: SelectableText(value, style: theme.textTheme.bodyMedium),
-          ),
+          const SizedBox(height: 2),
+          SelectableText(value, style: valueStyle),
         ],
       ),
     );

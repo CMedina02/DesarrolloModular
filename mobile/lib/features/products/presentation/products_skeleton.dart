@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:inventario_comercial/app/theme.dart';
 
 /// Loading skeleton displayed while the product catalog is fetching.
 class ProductsLoadingSkeleton extends StatelessWidget {
@@ -11,56 +12,67 @@ class ProductsLoadingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
-
     return ListView.separated(
       key: const Key('products_loading_skeleton'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: itemCount,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         return Card(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  height: 16,
-                  width: 180,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 12,
-                  width: 260,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Row(
                   children: [
+                    Expanded(
+                      child: Container(
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xxl),
                     Container(
-                      height: 12,
-                      width: 90,
+                      height: 18,
+                      width: 72,
                       decoration: BoxDecoration(
-                        color: color,
+                        color: AppColors.border,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  height: 12,
+                  width: 180,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
                     Container(
-                      height: 12,
+                      height: 22,
                       width: 110,
                       decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(6),
+                        color: AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Container(
+                      height: 22,
+                      width: 76,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
                       ),
                     ),
                   ],

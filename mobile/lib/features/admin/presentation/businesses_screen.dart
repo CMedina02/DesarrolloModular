@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/business.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 
@@ -52,112 +54,145 @@ class BusinessesScreen extends ConsumerWidget {
           final message = error is ApiException
               ? error.userMessage
               : 'No se pudieron cargar las empresas.';
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 40,
-                    color: theme.colorScheme.error,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(message, textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: () => ref.invalidate(businessesProvider),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Reintentar'),
-                  ),
-                ],
-              ),
+          return AppStateCard(
+            icon: Icons.error_outline,
+            iconColor: theme.colorScheme.error,
+            title: 'No se pudieron cargar las empresas',
+            message: message,
+            action: FilledButton.icon(
+              onPressed: () => ref.invalidate(businessesProvider),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reintentar'),
             ),
           );
         },
         data: (page) {
           if (page.items.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.store_outlined,
-                      size: 48,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text('No hay empresas registradas en esta instalación.'),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => _openCreateDialog(context, ref),
-                      icon: const Icon(Icons.add_business),
-                      label: const Text('Registrar primera empresa'),
-                    ),
-                  ],
-                ),
+            return AppStateCard(
+              icon: Icons.storefront_outlined,
+              title: 'Sin empresas',
+              message: 'No hay empresas registradas en esta instalación.',
+              action: FilledButton.icon(
+                onPressed: () => _openCreateDialog(context, ref),
+                icon: const Icon(Icons.add_business),
+                label: const Text('Registrar primera empresa'),
               ),
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: page.items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final business = page.items[index];
-              final isSelected = selectedId == business.id;
+          return Column(
+            children: [
+              const AppPageHeader(
+                title: 'Empresas',
+                subtitle: 'Selecciona una empresa para administrar sus cuentas y módulos.',
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    88,
+                  ),
+                  itemCount: page.items.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final business = page.items[index];
+                    final isSelected = selectedId == business.id;
 
-              return Card(
-                color: isSelected
-                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
-                    : theme.colorScheme.surfaceContainerLow,
-                child: ListTile(
-                  leading: Icon(
-                    business.isActive ? Icons.store : Icons.store_outlined,
-                    color: business.isActive
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  title: Text(business.name),
-                  subtitle: Text(
-                    '${business.isActive ? 'Activa' : 'Inactiva'} · ${business.id}',
-                  ),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      if (isSelected)
-                        const Chip(
-                          label: Text('Seleccionada'),
-                          visualDensity: VisualDensity.compact,
-                        )
-                      else
-                        TextButton(
-                          onPressed: () {
-                            ref
-                                .read(selectedBusinessIdProvider.notifier)
-                                .select(business.id);
-                          },
-                          child: const Text('Seleccionar'),
+                    return Card(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        side: BorderSide(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.border,
+                          width: isSelected ? 1.5 : 1,
                         ),
-                      IconButton(
-                        tooltip: 'Editar empresa',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _openEditDialog(context, ref, business),
                       ),
-                    ],
-                  ),
-                  onTap: () {
-                    ref
-                        .read(selectedBusinessIdProvider.notifier)
-                        .select(business.id);
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.xs,
+                        ),
+                        leading: AppBrandMark(
+                          size: 38,
+                          icon: business.isActive
+                              ? Icons.storefront
+                              : Icons.storefront_outlined,
+                          backgroundColor: isSelected
+                              ? AppColors.primaryContainer
+                              : AppColors.surfaceSubtle,
+                          foregroundColor: isSelected
+                              ? AppColors.primaryDark
+                              : AppColors.textSecondary,
+                        ),
+                        title: Text(
+                          business.name,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              AppStatusBadge(
+                                label: business.isActive ? 'Activa' : 'Inactiva',
+                                tone: business.isActive
+                                    ? AppStatusTone.success
+                                    : AppStatusTone.neutral,
+                              ),
+                              Text(
+                                business.id,
+                                style: AppTextStyles.mono(
+                                  theme.textTheme.bodySmall,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        trailing: Wrap(
+                          spacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (isSelected)
+                              const AppStatusBadge(
+                                label: 'Seleccionada',
+                                tone: AppStatusTone.info,
+                              )
+                            else
+                              TextButton(
+                                onPressed: () {
+                                  ref
+                                      .read(selectedBusinessIdProvider.notifier)
+                                      .select(business.id);
+                                },
+                                child: const Text('Seleccionar'),
+                              ),
+                            IconButton(
+                              tooltip: 'Editar empresa',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () =>
+                                  _openEditDialog(context, ref, business),
+                            ),
+                          ],
+                        ),
+                        onTap: () {
+                          ref
+                              .read(selectedBusinessIdProvider.notifier)
+                              .select(business.id);
+                        },
+                      ),
+                    );
                   },
                 ),
-              );
-            },
+              ),
+            ],
           );
         },
       ),

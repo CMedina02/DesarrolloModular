@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/business.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 
@@ -139,20 +141,28 @@ class _BusinessSelectorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    return AppFilterSurface(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        0,
+      ),
       child: DropdownButtonFormField<String>(
         key: const Key('users_business_selector'),
         initialValue: selectedBusinessId,
+        isExpanded: true,
         decoration: const InputDecoration(
           labelText: 'Empresa seleccionada',
-          border: OutlineInputBorder(),
         ),
         items: businesses
             .map(
               (b) => DropdownMenuItem<String>(
                 value: b.id,
-                child: Text('${b.name}${b.isActive ? '' : ' (Inactiva)'}'),
+                child: Text(
+                  '${b.name}${b.isActive ? '' : ' (Inactiva)'}',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             )
             .toList(growable: false),
@@ -201,56 +211,102 @@ class _UsersListBody extends ConsumerWidget {
         ),
         data: (page) {
           if (page.items.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.people_outline,
-                      size: 48,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      actorRole == UserRole.admin
-                          ? 'No hay empleados registrados en tu empresa.'
-                          : 'No hay usuarios registrados en esta empresa.',
-                    ),
-                  ],
-                ),
-              ),
+            return AppStateCard(
+              icon: Icons.people_outline,
+              title: actorRole == UserRole.admin
+                  ? 'Sin empleados'
+                  : 'Sin usuarios',
+              message: actorRole == UserRole.admin
+                  ? 'No hay empleados registrados en tu empresa.'
+                  : 'No hay usuarios registrados en esta empresa.',
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: page.items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final user = page.items[index];
-              return Card(
-                color: theme.colorScheme.surfaceContainerLow,
-                child: ListTile(
-                  leading: Icon(
-                    user.isActive
-                        ? Icons.person_outline
-                        : Icons.person_off_outlined,
+          return Column(
+            children: [
+              AppPageHeader(
+                title: actorRole == UserRole.admin ? 'Empleados' : 'Usuarios',
+                subtitle: actorRole == UserRole.admin
+                    ? 'Administra las cuentas EMPLOYEE de tu empresa.'
+                    : 'Administra cuentas ADMIN y EMPLOYEE de la empresa seleccionada.',
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    88,
                   ),
-                  title: Text(user.name),
-                  subtitle: Text(
-                    '${user.email} · ${user.role.apiValue} · '
-                    '${user.isActive ? 'Activo' : 'Inactivo'}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Editar cuenta',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => onEdit(user),
-                  ),
+                  itemCount: page.items.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final user = page.items[index];
+                    return Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.xs,
+                        ),
+                        leading: AppBrandMark(
+                          size: 38,
+                          icon: user.isActive
+                              ? Icons.person_outline
+                              : Icons.person_off_outlined,
+                          backgroundColor: user.isActive
+                              ? AppColors.primaryContainer
+                              : AppColors.surfaceSubtle,
+                          foregroundColor: user.isActive
+                              ? AppColors.primaryDark
+                              : AppColors.textMuted,
+                        ),
+                        title: Text(
+                          user.name,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                user.email,
+                                style: theme.textTheme.bodySmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  AppStatusBadge(
+                                    label: user.role.apiValue,
+                                    tone: AppStatusTone.info,
+                                  ),
+                                  AppStatusBadge(
+                                    label: user.isActive ? 'Activo' : 'Inactivo',
+                                    tone: user.isActive
+                                        ? AppStatusTone.success
+                                        : AppStatusTone.neutral,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Editar cuenta',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => onEdit(user),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ],
           );
         },
       ),

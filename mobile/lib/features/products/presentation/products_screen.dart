@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 import 'package:inventario_comercial/features/categories/application/categories_providers.dart';
@@ -130,109 +132,123 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           : null,
       body: Column(
         children: [
+          AppPageHeader(
+            title: 'Catálogo de productos',
+            subtitle: _canWrite
+                ? 'Gestiona precios, stock mínimo y estado de tu inventario.'
+                : 'Consulta de productos activos de tu empresa.',
+          ),
           if (_actionError != null)
-            MaterialBanner(
-              key: const Key('product_action_error'),
-              backgroundColor: theme.colorScheme.errorContainer,
-              content: Text(
-                _actionError!,
-                style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.sm,
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => setState(() => _actionError = null),
-                  child: const Text('Cerrar'),
-                ),
-              ],
+              child: AppErrorBanner(
+                key: const Key('product_action_error'),
+                message: _actionError!,
+                onDismiss: () => setState(() => _actionError = null),
+              ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 220,
-                  child: categoriesAsync.when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, _) => const SizedBox.shrink(),
-                    data: (categories) => DropdownButtonFormField<String?>(
-                      key: const Key('products_category_filter'),
-                      initialValue: _selectedCategoryId,
-                      isExpanded: true,
-                      isDense: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Categoría',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Todas'),
-                        ),
-                        ...categories.map(
-                          (c) => DropdownMenuItem<String?>(
-                            value: c.id,
-                            child: Text(c.name),
+          AppFilterSurface(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 460;
+                final dropdownWidth = narrow ? constraints.maxWidth : 210.0;
+                final statusWidth = narrow ? constraints.maxWidth : 170.0;
+
+                return Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: dropdownWidth,
+                      child: categoriesAsync.when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
+                        data: (categories) => DropdownButtonFormField<String?>(
+                          key: const Key('products_category_filter'),
+                          initialValue: _selectedCategoryId,
+                          isExpanded: true,
+                          isDense: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Categoría',
                           ),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('Todas'),
+                            ),
+                            ...categories.map(
+                              (c) => DropdownMenuItem<String?>(
+                                value: c.id,
+                                child: Text(
+                                  c.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedCategoryId = value;
+                              _offset = 0;
+                            });
+                          },
                         ),
-                      ],
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedCategoryId = value;
-                          _offset = 0;
-                        });
-                      },
-                    ),
-                  ),
-                ),
-                if (_canWrite)
-                  SizedBox(
-                    width: 180,
-                    child: DropdownButtonFormField<bool?>(
-                      key: const Key('products_status_filter'),
-                      initialValue: _selectedIsActive,
-                      isExpanded: true,
-                      isDense: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Estado',
-                        border: OutlineInputBorder(),
                       ),
-                      items: const [
-                        DropdownMenuItem<bool?>(
-                          value: null,
-                          child: Text('Todos'),
+                    ),
+                    if (_canWrite)
+                      SizedBox(
+                        width: statusWidth,
+                        child: DropdownButtonFormField<bool?>(
+                          key: const Key('products_status_filter'),
+                          initialValue: _selectedIsActive,
+                          isExpanded: true,
+                          isDense: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Estado',
+                          ),
+                          items: const [
+                            DropdownMenuItem<bool?>(
+                              value: null,
+                              child: Text('Todos'),
+                            ),
+                            DropdownMenuItem<bool?>(
+                              value: true,
+                              child: Text('Activos'),
+                            ),
+                            DropdownMenuItem<bool?>(
+                              value: false,
+                              child: Text('Inactivos'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedIsActive = value;
+                              _offset = 0;
+                            });
+                          },
                         ),
-                        DropdownMenuItem<bool?>(
-                          value: true,
-                          child: Text('Activos'),
-                        ),
-                        DropdownMenuItem<bool?>(
-                          value: false,
-                          child: Text('Inactivos'),
-                        ),
-                      ],
-                      onChanged: (value) {
+                      ),
+                    FilterChip(
+                      key: const Key('products_low_stock_filter'),
+                      avatar: const Icon(Icons.warning_amber_outlined, size: 16),
+                      label: const Text('Stock bajo'),
+                      selected: _lowStockOnly,
+                      onSelected: (selected) {
                         setState(() {
-                          _selectedIsActive = value;
+                          _lowStockOnly = selected;
                           _offset = 0;
                         });
                       },
                     ),
-                  ),
-                FilterChip(
-                  key: const Key('products_low_stock_filter'),
-                  label: const Text('Stock bajo'),
-                  selected: _lowStockOnly,
-                  onSelected: (selected) {
-                    setState(() {
-                      _lowStockOnly = selected;
-                      _offset = 0;
-                    });
-                  },
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
           Expanded(
@@ -242,51 +258,25 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 final message = error is ApiException
                     ? error.userMessage
                     : 'No se pudo cargar el catálogo de productos.';
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 40,
-                          color: theme.colorScheme.error,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(message, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          key: const Key('products_retry_button'),
-                          onPressed: _refreshCatalog,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Reintentar'),
-                        ),
-                      ],
-                    ),
+                return AppStateCard(
+                  icon: Icons.error_outline,
+                  iconColor: theme.colorScheme.error,
+                  title: 'No se pudo cargar el catálogo',
+                  message: message,
+                  action: FilledButton.icon(
+                    key: const Key('products_retry_button'),
+                    onPressed: _refreshCatalog,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
                   ),
                 );
               },
               data: (page) {
                 if (page.items.isEmpty && _offset == 0) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            size: 48,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'No hay productos que coincidan con los filtros.',
-                          ),
-                        ],
-                      ),
-                    ),
+                  return const AppStateCard(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Sin resultados',
+                    message: 'No hay productos que coincidan con los filtros.',
                   );
                 }
 
@@ -294,79 +284,141 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   children: [
                     Expanded(
                       child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.sm,
+                          AppSpacing.lg,
+                          88,
+                        ),
                         itemCount: page.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
                           final product = page.items[index];
+                          final stockTone = _stockTone(product);
                           return Card(
-                            color: theme.colorScheme.surfaceContainerLow,
-                            child: ListTile(
-                              title: Text(product.name),
-                              subtitle: Text(
-                                'SKU: ${product.sku} · Venta: \$${product.salePrice} · '
-                                'Stock: ${product.stockQuantity} ${product.unit.apiValue}'
-                                '${product.isActive ? '' : ' · Inactivo'}',
-                              ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(AppRadii.lg),
                               onTap: () => _openDetail(product),
-                              trailing: _canWrite
-                                  ? Wrap(
-                                      spacing: 4,
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        IconButton(
-                                          key: Key('edit_product_${product.id}'),
-                                          tooltip: 'Editar producto',
-                                          icon: const Icon(Icons.edit_outlined),
-                                          onPressed: () =>
-                                              _openForm(existing: product),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                product.name,
+                                                style:
+                                                    theme.textTheme.titleMedium,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                'SKU: ${product.sku} · ${product.unit.apiValue}',
+                                                style: AppTextStyles.mono(
+                                                  theme.textTheme.bodySmall,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        if (product.isActive)
+                                        const SizedBox(width: AppSpacing.md),
+                                        Text(
+                                          '\$${product.salePrice}',
+                                          style: AppTextStyles.tabular(
+                                            theme.textTheme.titleMedium,
+                                          )?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Wrap(
+                                            spacing: AppSpacing.sm,
+                                            runSpacing: AppSpacing.xs,
+                                            children: [
+                                              AppStatusBadge(
+                                                label:
+                                                    'Stock: ${product.stockQuantity} ${product.unit.apiValue}',
+                                                tone: stockTone,
+                                                icon: _stockIcon(stockTone),
+                                              ),
+                                              if (!product.isActive)
+                                                const AppStatusBadge(
+                                                  label: 'Inactivo',
+                                                  tone: AppStatusTone.neutral,
+                                                  icon: Icons.block,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (_canWrite) ...[
                                           IconButton(
                                             key: Key(
-                                              'deactivate_product_${product.id}',
+                                              'edit_product_${product.id}',
                                             ),
-                                            tooltip: 'Desactivar producto',
+                                            tooltip: 'Editar producto',
                                             icon: const Icon(
-                                              Icons.visibility_off_outlined,
+                                              Icons.edit_outlined,
                                             ),
                                             onPressed: () =>
-                                                _deactivate(product),
+                                                _openForm(existing: product),
+                                          ),
+                                          if (product.isActive)
+                                            IconButton(
+                                              key: Key(
+                                                'deactivate_product_${product.id}',
+                                              ),
+                                              tooltip: 'Desactivar producto',
+                                              icon: const Icon(
+                                                Icons.visibility_off_outlined,
+                                              ),
+                                              onPressed: () =>
+                                                  _deactivate(product),
+                                            ),
+                                        ] else
+                                          const Icon(
+                                            Icons.chevron_right,
+                                            color: AppColors.textMuted,
                                           ),
                                       ],
-                                    )
-                                  : const Icon(Icons.chevron_right),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           );
                         },
                       ),
                     ),
                     if (_offset > 0 || page.hasMore)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            OutlinedButton(
-                              key: const Key('products_prev_page'),
-                              onPressed: _offset > 0
-                                  ? () => setState(
-                                        () => _offset = (_offset - _pageSize)
-                                            .clamp(0, _offset),
-                                      )
-                                  : null,
-                              child: const Text('Anterior'),
-                            ),
-                            Text('Mostrando desde ${_offset + 1}'),
-                            OutlinedButton(
-                              key: const Key('products_next_page'),
-                              onPressed: page.hasMore
-                                  ? () =>
-                                      setState(() => _offset += _pageSize)
-                                  : null,
-                              child: const Text('Siguiente'),
-                            ),
-                          ],
-                        ),
+                      AppPaginationBar(
+                        offset: _offset,
+                        hasMore: page.hasMore,
+                        prevKey: const Key('products_prev_page'),
+                        nextKey: const Key('products_next_page'),
+                        onPrevious: _offset > 0
+                            ? () => setState(
+                                  () => _offset = (_offset - _pageSize)
+                                      .clamp(0, _offset),
+                                )
+                            : null,
+                        onNext: page.hasMore
+                            ? () => setState(() => _offset += _pageSize)
+                            : null,
                       ),
                   ],
                 );
@@ -376,5 +428,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         ],
       ),
     );
+  }
+
+  AppStatusTone _stockTone(Product product) {
+    if (!product.isActive) return AppStatusTone.neutral;
+    final stock = double.tryParse(product.stockQuantity) ?? 0;
+    final minStock = double.tryParse(product.minStock) ?? 0;
+    if (stock <= 0) return AppStatusTone.error;
+    if (stock <= minStock) return AppStatusTone.warning;
+    return AppStatusTone.success;
+  }
+
+  IconData _stockIcon(AppStatusTone tone) {
+    switch (tone) {
+      case AppStatusTone.success:
+        return Icons.check_circle_outline;
+      case AppStatusTone.warning:
+        return Icons.warning_amber_outlined;
+      case AppStatusTone.error:
+        return Icons.error_outline;
+      case AppStatusTone.neutral:
+      case AppStatusTone.info:
+        return Icons.inventory_2_outlined;
+    }
   }
 }

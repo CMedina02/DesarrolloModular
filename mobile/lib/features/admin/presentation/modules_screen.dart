@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 
@@ -61,35 +63,25 @@ class _ModulesScreenState extends ConsumerState<ModulesScreen> {
 
     return businessesAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                error is ApiException
-                    ? error.userMessage
-                    : 'No se pudieron cargar las empresas.',
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref.invalidate(businessesProvider),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
+      error: (error, _) => AppStateCard(
+        icon: Icons.error_outline,
+        iconColor: theme.colorScheme.error,
+        title: 'No se pudieron cargar las empresas',
+        message: error is ApiException
+            ? error.userMessage
+            : 'No se pudieron cargar las empresas.',
+        action: FilledButton.icon(
+          onPressed: () => ref.invalidate(businessesProvider),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Reintentar'),
         ),
       ),
       data: (page) {
         if (page.items.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Registra una empresa para administrar sus módulos.',
-              ),
-            ),
+          return const AppStateCard(
+            icon: Icons.extension_outlined,
+            title: 'Sin empresas',
+            message: 'Registra una empresa para administrar sus módulos.',
           );
         }
 
@@ -100,93 +92,125 @@ class _ModulesScreenState extends ConsumerState<ModulesScreen> {
         final modulesAsync =
             ref.watch(businessModulesProvider(activeBusinessId));
 
-        return ListView(
-          padding: const EdgeInsets.all(16),
+        return Column(
           children: [
-            DropdownButtonFormField<String>(
-              key: const Key('modules_business_selector'),
-              initialValue: activeBusinessId,
-              decoration: const InputDecoration(
-                labelText: 'Empresa seleccionada',
-                border: OutlineInputBorder(),
-              ),
-              items: page.items
-                  .map(
-                    (b) => DropdownMenuItem<String>(
-                      value: b.id,
-                      child: Text(
-                        '${b.name}${b.isActive ? '' : ' (Inactiva)'}',
+            const AppPageHeader(
+              title: 'Módulos por empresa',
+              subtitle: 'Activa o desactiva módulos conservando los datos históricos.',
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                ),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: DropdownButtonFormField<String>(
+                        key: const Key('modules_business_selector'),
+                        initialValue: activeBusinessId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Empresa seleccionada',
+                        ),
+                        items: page.items
+                            .map(
+                              (b) => DropdownMenuItem<String>(
+                                value: b.id,
+                                child: Text(
+                                  '${b.name}${b.isActive ? '' : ' (Inactiva)'}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _actionError = null);
+                            ref
+                                .read(selectedBusinessIdProvider.notifier)
+                                .select(value);
+                          }
+                        },
                       ),
                     ),
-                  )
-                  .toList(growable: false),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _actionError = null);
-                  ref.read(selectedBusinessIdProvider.notifier).select(value);
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-            if (_actionError != null) ...[
-              Text(
-                _actionError!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-              const SizedBox(height: 12),
-            ],
-            modulesAsync.when(
-              loading: () => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
-                ),
-              ),
-              error: (error, _) => Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Text(
-                        error is ApiException
-                            ? error.userMessage
-                            : 'No se pudo consultar el estado de módulos.',
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_actionError != null) ...[
+                    AppErrorBanner(
+                      message: _actionError!,
+                      onDismiss: () => setState(() => _actionError = null),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  modulesAsync.when(
+                    loading: () => const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(AppSpacing.xxl),
+                        child: CircularProgressIndicator(),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton(
+                    ),
+                    error: (error, _) => AppStateCard(
+                      icon: Icons.error_outline,
+                      iconColor: theme.colorScheme.error,
+                      title: 'Error al consultar módulos',
+                      message: error is ApiException
+                          ? error.userMessage
+                          : 'No se pudo consultar el estado de módulos.',
+                      action: FilledButton.icon(
                         onPressed: () => ref.invalidate(
                           businessModulesProvider(activeBusinessId),
                         ),
-                        child: const Text('Reintentar'),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Reintentar'),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              data: (modules) {
-                final inventory = modules
-                    .where((m) => m.key == ModuleKey.inventory)
-                    .firstOrNull;
-                final enabled = inventory?.enabled ?? false;
-
-                return Card(
-                  color: theme.colorScheme.surfaceContainerLow,
-                  child: SwitchListTile(
-                    key: const Key('inventory_module_switch'),
-                    title: const Text('Inventario Comercial 1.0 (inventory)'),
-                    subtitle: Text(
-                      enabled
-                          ? 'Habilitado. Deshabilitar conserva catálogo, existencias e historial.'
-                          : 'Deshabilitado por defecto. Habilítalo para permitir el acceso de la empresa.',
                     ),
-                    value: enabled,
-                    onChanged: _updating
-                        ? null
-                        : (nextValue) =>
-                            _toggleInventory(activeBusinessId, nextValue),
+                    data: (modules) {
+                      final inventory = modules
+                          .where((m) => m.key == ModuleKey.inventory)
+                          .firstOrNull;
+                      final enabled = inventory?.enabled ?? false;
+
+                      return Card(
+                        child: SwitchListTile(
+                          key: const Key('inventory_module_switch'),
+                          secondary: AppBrandMark(
+                            size: 40,
+                            icon: Icons.inventory_2_outlined,
+                            backgroundColor: enabled
+                                ? AppColors.successContainer
+                                : AppColors.surfaceSubtle,
+                            foregroundColor: enabled
+                                ? AppColors.success
+                                : AppColors.textSecondary,
+                          ),
+                          title: Text(
+                            'Inventario Comercial 1.0 (inventory)',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              enabled
+                                  ? 'Habilitado. Deshabilitar conserva catálogo, existencias e historial.'
+                                  : 'Deshabilitado por defecto. Habilítalo para permitir el acceso de la empresa.',
+                            ),
+                          ),
+                          value: enabled,
+                          onChanged: _updating
+                              ? null
+                              : (nextValue) =>
+                                  _toggleInventory(activeBusinessId, nextValue),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ],
+              ),
             ),
           ],
         );

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/movement.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
+import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 import 'package:inventario_comercial/features/movements/application/movements_providers.dart';
@@ -195,38 +197,27 @@ class _MovementsScreenState extends ConsumerState<MovementsScreen> {
 
     return productsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                error is ApiException
-                    ? error.userMessage
-                    : 'No se pudieron cargar los productos activos.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () =>
-                    ref.invalidate(activeProductsSelectorProvider(_businessId)),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
+      error: (error, _) => AppStateCard(
+        icon: Icons.error_outline,
+        iconColor: theme.colorScheme.error,
+        title: 'No se pudieron cargar los productos',
+        message: error is ApiException
+            ? error.userMessage
+            : 'No se pudieron cargar los productos activos.',
+        action: FilledButton.icon(
+          onPressed: () =>
+              ref.invalidate(activeProductsSelectorProvider(_businessId)),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Reintentar'),
         ),
       ),
       data: (products) {
         if (products.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
+          return const AppStateCard(
+            icon: Icons.swap_horiz_outlined,
+            title: 'Sin productos activos',
+            message:
                 'No hay productos activos disponibles para registrar movimientos.',
-              ),
-            ),
           );
         }
 
@@ -242,230 +233,315 @@ class _MovementsScreenState extends ConsumerState<MovementsScreen> {
         final reasonRequired = _movementType != MovementType.entry;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Registrar movimiento de stock',
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      key: const Key('movement_product_selector'),
-                      initialValue: selectedProduct.id,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Producto activo',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: products
-                          .map(
-                            (p) => DropdownMenuItem<String>(
-                              value: p.id,
-                              child: Text(
-                                '${p.name} (${p.sku}) · ${p.unit.apiValue}',
-                              ),
-                            ),
-                          )
-                          .toList(growable: false),
-                      onChanged: _submitting
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() {
-                                  _selectedProductId = value;
-                                  _errorMessage = null;
-                                  _uncertainConfirmation = false;
-                                  _lastMovement = null;
-                                });
-                              }
-                            },
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      color: theme.colorScheme.surfaceContainerLow,
-                      child: ListTile(
-                        leading: const Icon(Icons.inventory_outlined),
-                        title: const Text('Último saldo confirmado'),
-                        subtitle: Text(
-                          '$confirmedStock ${selectedProduct.unit.apiValue}',
-                          key: const Key('movement_confirmed_stock'),
-                          style: theme.textTheme.titleMedium,
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Registrar movimiento de stock',
+                          style: theme.textTheme.headlineSmall,
                         ),
-                        trailing: IconButton(
-                          key: const Key('verify_stock_button'),
-                          tooltip: 'Verificar saldo actual',
-                          onPressed: _verifyingStock
-                              ? null
-                              : () => _verifyCurrentStock(selectedProduct.id),
-                          icon: _verifyingStock
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Selecciona el producto, el tipo de movimiento y la cantidad exacta.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        DropdownButtonFormField<String>(
+                          key: const Key('movement_product_selector'),
+                          initialValue: selectedProduct.id,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Producto activo',
+                          ),
+                          items: products
+                              .map(
+                                (p) => DropdownMenuItem<String>(
+                                  value: p.id,
+                                  child: Text(
+                                    '${p.name} (${p.sku}) · ${p.unit.apiValue}',
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                )
-                              : const Icon(Icons.refresh),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: _submitting
+                              ? null
+                              : (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      _selectedProductId = value;
+                                      _errorMessage = null;
+                                      _uncertainConfirmation = false;
+                                      _lastMovement = null;
+                                    });
+                                  }
+                                },
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SegmentedButton<MovementType>(
-                      key: const Key('movement_type_selector'),
-                      segments: _allowedTypes
-                          .map(
-                            (type) => ButtonSegment<MovementType>(
-                              value: type,
-                              label: Text(_labelForType(type)),
-                            ),
-                          )
-                          .toList(growable: false),
-                      selected: {_movementType},
-                      onSelectionChanged: _submitting
-                          ? null
-                          : (selection) {
-                              setState(() {
-                                _movementType = selection.first;
-                                _errorMessage = null;
-                                _uncertainConfirmation = false;
-                              });
-                            },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('movement_quantity_field'),
-                      controller: _quantityController,
-                      enabled: !_submitting,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: isAdjustment
-                            ? 'Existencia física contada (${selectedProduct.unit.apiValue})'
-                            : 'Cantidad (${selectedProduct.unit.apiValue})',
-                        helperText: selectedProduct.unit.requiresIntegerQuantity
-                            ? 'La unidad ${selectedProduct.unit.apiValue} solo admite enteros.'
-                            : 'Admite hasta 3 decimales.',
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) => ProductValidators.validateQuantity(
-                        value,
-                        unit: selectedProduct.unit,
-                        allowZero: isAdjustment,
-                        requiredField: true,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('movement_reason_field'),
-                      controller: _reasonController,
-                      enabled: !_submitting,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        labelText: reasonRequired
-                            ? 'Motivo (obligatorio)'
-                            : 'Motivo (opcional)',
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (reasonRequired && (value?.trim().isEmpty ?? true)) {
-                          return 'El motivo es obligatorio para ${_labelForType(_movementType).toLowerCase()}.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    if (_errorMessage != null) ...[
-                      Container(
-                        key: _uncertainConfirmation
-                            ? const Key('movement_uncertain_banner')
-                            : const Key('movement_error_banner'),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _uncertainConfirmation
-                              ? theme.colorScheme.tertiaryContainer
-                              : theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _errorMessage!,
-                              style: TextStyle(
-                                color: _uncertainConfirmation
-                                    ? theme.colorScheme.onTertiaryContainer
-                                    : theme.colorScheme.onErrorContainer,
+                        const SizedBox(height: AppSpacing.md),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const AppBrandMark(
+                                size: 36,
+                                icon: Icons.inventory_2_outlined,
+                                backgroundColor: AppColors.primaryContainer,
+                                foregroundColor: AppColors.primaryDark,
                               ),
-                            ),
-                            if (_uncertainConfirmation) ...[
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                key: const Key('uncertain_verify_stock_button'),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Último saldo confirmado',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    Text(
+                                      '$confirmedStock ${selectedProduct.unit.apiValue}',
+                                      key: const Key('movement_confirmed_stock'),
+                                      style: AppTextStyles.tabular(
+                                        theme.textTheme.titleMedium,
+                                      )?.copyWith(fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                key: const Key('verify_stock_button'),
+                                tooltip: 'Verificar saldo actual',
                                 onPressed: _verifyingStock
                                     ? null
                                     : () => _verifyCurrentStock(
                                           selectedProduct.id,
                                         ),
-                                icon: const Icon(Icons.sync),
-                                label: const Text('Verificar saldo actual'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_lastMovement != null) ...[
-                      Card(
-                        key: const Key('movement_success_card'),
-                        color: theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.45),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Movimiento registrado (${_lastMovement!.movementType.apiValue})',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Saldo anterior: ${_lastMovement!.stockBefore} → '
-                                'Delta: ${_lastMovement!.quantityDelta} → '
-                                'Saldo actual: ${_lastMovement!.stockAfter}',
+                                icon: _verifyingStock
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.refresh),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    FilledButton.icon(
-                      key: const Key('movement_submit_button'),
-                      onPressed:
-                          _submitting ? null : () => _submit(selectedProduct),
-                      icon: _submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                        const SizedBox(height: AppSpacing.lg),
+                        SegmentedButton<MovementType>(
+                          key: const Key('movement_type_selector'),
+                          segments: _allowedTypes
+                              .map(
+                                (type) => ButtonSegment<MovementType>(
+                                  value: type,
+                                  label: Text(_labelForType(type)),
+                                ),
+                              )
+                              .toList(growable: false),
+                          selected: {_movementType},
+                          onSelectionChanged: _submitting
+                              ? null
+                              : (selection) {
+                                  setState(() {
+                                    _movementType = selection.first;
+                                    _errorMessage = null;
+                                    _uncertainConfirmation = false;
+                                  });
+                                },
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        TextFormField(
+                          key: const Key('movement_quantity_field'),
+                          controller: _quantityController,
+                          enabled: !_submitting,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: isAdjustment
+                                ? 'Existencia física contada (${selectedProduct.unit.apiValue})'
+                                : 'Cantidad (${selectedProduct.unit.apiValue})',
+                            helperText: selectedProduct.unit.requiresIntegerQuantity
+                                ? 'La unidad ${selectedProduct.unit.apiValue} solo admite enteros.'
+                                : 'Admite hasta 3 decimales.',
+                          ),
+                          validator: (value) =>
+                              ProductValidators.validateQuantity(
+                            value,
+                            unit: selectedProduct.unit,
+                            allowZero: isAdjustment,
+                            requiredField: true,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        TextFormField(
+                          key: const Key('movement_reason_field'),
+                          controller: _reasonController,
+                          enabled: !_submitting,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: reasonRequired
+                                ? 'Motivo (obligatorio)'
+                                : 'Motivo (opcional)',
+                          ),
+                          validator: (value) {
+                            if (reasonRequired &&
+                                (value?.trim().isEmpty ?? true)) {
+                              return 'El motivo es obligatorio para ${_labelForType(_movementType).toLowerCase()}.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                        if (_errorMessage != null) ...[
+                          if (_uncertainConfirmation)
+                            Container(
+                              key: const Key('movement_uncertain_banner'),
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              decoration: BoxDecoration(
+                                color: AppColors.warningContainer,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.md),
+                                border: Border.all(
+                                  color: AppColors.warning.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.warning_amber_outlined,
+                                        size: 20,
+                                        color: AppColors.warning,
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Text(
+                                          _errorMessage!,
+                                          style: const TextStyle(
+                                            color: AppColors.warning,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  OutlinedButton.icon(
+                                    key: const Key(
+                                      'uncertain_verify_stock_button',
+                                    ),
+                                    onPressed: _verifyingStock
+                                        ? null
+                                        : () => _verifyCurrentStock(
+                                              selectedProduct.id,
+                                            ),
+                                    icon: const Icon(Icons.sync),
+                                    label: const Text('Verificar saldo actual'),
+                                  ),
+                                ],
+                              ),
                             )
-                          : const Icon(Icons.check),
-                      label: Text(
-                        _submitting
-                            ? 'Registrando...'
-                            : 'Registrar ${_labelForType(_movementType).toLowerCase()}',
-                      ),
+                          else
+                            AppErrorBanner(
+                              key: const Key('movement_error_banner'),
+                              message: _errorMessage!,
+                            ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        if (_lastMovement != null) ...[
+                          Container(
+                            key: const Key('movement_success_card'),
+                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            decoration: BoxDecoration(
+                              color: AppColors.successContainer,
+                              borderRadius: BorderRadius.circular(AppRadii.md),
+                              border: Border.all(
+                                color: AppColors.success.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline,
+                                      size: 20,
+                                      color: AppColors.success,
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        'Movimiento registrado (${_lastMovement!.movementType.apiValue})',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                          color: AppColors.success,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Saldo anterior: ${_lastMovement!.stockBefore} → '
+                                  'Delta: ${_lastMovement!.quantityDelta} → '
+                                  'Saldo actual: ${_lastMovement!.stockAfter}',
+                                  style: AppTextStyles.tabular(
+                                    theme.textTheme.bodyMedium,
+                                  )?.copyWith(color: AppColors.success),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        FilledButton.icon(
+                          key: const Key('movement_submit_button'),
+                          onPressed: _submitting
+                              ? null
+                              : () => _submit(selectedProduct),
+                          icon: _submitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check),
+                          label: Text(
+                            _submitting
+                                ? 'Registrando...'
+                                : 'Registrar ${_labelForType(_movementType).toLowerCase()}',
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

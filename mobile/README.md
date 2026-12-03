@@ -19,8 +19,11 @@ lib/
     categories/                      # Listado paginado, detalle y CRUD de categorías
     products/                        # Catálogo, esqueleto de carga, filtros y CRUD
     movements/                       # Entradas, salidas, ajustes e historial (ADMIN)
+    sales/                           # Nueva venta POS (F13) e historial/detalle (F14)
     home/                            # Vista de configuración pública de entorno
-test/                                # Pruebas unitarias, de widgets y flujo E2E (F01–F09)
+  core/
+    widgets/                         # Componentes compartidos Material 3 (F11–F12)
+test/                                # Pruebas unitarias, de widgets y flujo E2E (F01–F14)
 ```
 
 ## Requisitos locales
@@ -76,3 +79,20 @@ flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-de
 3. **Flujo `EMPLOYEE`:** login → consultar productos activos → registrar entrada/salida → confirmar ausencia de edición, ajuste, empleados e historial.
 4. **Aislamiento:** cerrar sesión e ingresar con cuenta de segunda empresa; verificar catálogos y saldos separados y limpieza del estado anterior.
 5. **Recuperación:** credenciales inválidas (`401`), sesión vencida (900 s), módulo Inventario deshabilitado (`enabled: false`), pérdida de conexión (confirmación incierta + verificar saldo), stock insuficiente (`409`) y listas vacías.
+
+## Lista de validación completa en Windows (F15)
+
+1. **Verificación automatizada y compilación web** (desde `mobile/`):
+   - `flutter analyze` (sin errores ni advertencias).
+   - `flutter test` (incluyendo F01–F14: tema 60-20-10, navegación responsiva, `NewSaleScreen` y `SalesHistoryScreen`).
+   - `flutter build web --no-web-resources-cdn --no-wasm-dry-run`.
+2. **Arranque integrado en el mismo origen:** desde la raíz, `npm --prefix backend run start:web` (o `bash scripts/start-web.sh`) y verificar `GET /health` y `GET /health/db` en `http://127.0.0.1:3000`.
+3. **Roles y activación de módulos:**
+   - `PLATFORM_ADMIN`: confirmar que **Módulos** muestra `inventory` y `sales` independientes; activar ambos para la empresa demo.
+   - `ADMIN`: revisar rediseño 60-20-10 en escritorio y móvil web (`390 px`, incluyendo hoja **Más**), acceso a **Nueva venta** y **Ventas**.
+   - `EMPLOYEE`: confirmar acceso a **Catálogo**, **Nueva venta**, **Categorías**, **Movimientos** y **Perfil**, sin acceso a **Ventas**, **Historial** ni **Empleados**.
+4. **Venta coordinada de 2 piezas (evidencia sin credenciales):**
+   - Anotar el saldo inicial del producto de prueba en **Catálogo**.
+   - En **Nueva venta**, vender **2 piezas** (`PZA`), confirmar y anotar el **folio** (`VTA-......`) y el cambio si fue en efectivo.
+   - Abrir el folio en **Ventas** y confirmar partidas, precio histórico, total y método de pago.
+   - Volver a **Catálogo** e **Historial** y verificar que el saldo bajó en exactamente `2` y que existe la salida `OUT` con motivo `Venta VTA-......`.

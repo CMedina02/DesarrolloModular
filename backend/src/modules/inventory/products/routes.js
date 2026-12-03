@@ -3,6 +3,7 @@ import { requireRoles } from "../../../core/auth/session.js";
 import { notFound, sendError } from "../../../core/http/errors.js";
 import { jsonBody } from "../../../core/http/json.js";
 import { pagination } from "../../../core/http/pagination.js";
+import { employeeAccessKeys, requireEmployeeAccess } from "../../../core/security/employee-access.js";
 import { respondToAuthorizedWrite } from "../../../core/security/write-response.js";
 import { isUuid } from "../../../core/validation.js";
 import { fitsUnit } from "../quantity.js";
@@ -65,9 +66,10 @@ async function updateProduct(products, client, businessId, productId, changes) {
 export function createProductRouter({ products, writeInventory }) {
   const router = express.Router();
   const adminOnly = requireRoles("ADMIN");
+  const readProducts = requireEmployeeAccess(...employeeAccessKeys);
 
   router.route("/products")
-    .get(async (request, response) => {
+    .get(readProducts, async (request, response) => {
       const page = pagination(request.query);
       const filters = productFilters(request.query);
       if (!page || !filters) {
@@ -95,7 +97,7 @@ export function createProductRouter({ products, writeInventory }) {
     });
 
   router.route("/products/:productId")
-    .get(requireProductId, async (request, response) => {
+    .get(readProducts, requireProductId, async (request, response) => {
       const activeOnly = request.authUser.role === "EMPLOYEE";
       const product = await products.findById(request.businessId, request.params.productId, activeOnly);
       return product ? response.json(product) : notFound(response);

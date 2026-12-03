@@ -46,7 +46,10 @@ class AppDestination {
 }
 
 /// Returns the permitted navigation destinations for [role].
-List<AppDestination> destinationsForRole(UserRole role) {
+List<AppDestination> destinationsForRole(
+  UserRole role, {
+  Set<EmployeeAccess> employeeAccess = EmployeeAccess.all,
+}) {
   switch (role) {
     case UserRole.platformAdmin:
       return const [
@@ -160,8 +163,8 @@ List<AppDestination> destinationsForRole(UserRole role) {
         ),
       ];
     case UserRole.employee:
-      return const [
-        AppDestination(
+      return [
+        if (employeeAccess.contains(EmployeeAccess.viewInventory)) const AppDestination(
           id: AppDestinationId.products,
           label: 'Catálogo',
           icon: Icons.inventory_2_outlined,
@@ -170,7 +173,7 @@ List<AppDestination> destinationsForRole(UserRole role) {
           description:
               'Consulta de productos activos de tu empresa (F06).',
         ),
-        AppDestination(
+        if (employeeAccess.contains(EmployeeAccess.confirmSales)) const AppDestination(
           id: AppDestinationId.newSale,
           label: 'Nueva venta',
           icon: Icons.point_of_sale_outlined,
@@ -179,7 +182,7 @@ List<AppDestination> destinationsForRole(UserRole role) {
           description:
               'Caja rápida con descuento automático de existencias (F13).',
         ),
-        AppDestination(
+        if (employeeAccess.contains(EmployeeAccess.viewInventory)) const AppDestination(
           id: AppDestinationId.categories,
           label: 'Categorías',
           icon: Icons.category_outlined,
@@ -187,7 +190,7 @@ List<AppDestination> destinationsForRole(UserRole role) {
           group: AppDestinationGroup.inventory,
           description: 'Consulta de categorías de tu empresa (F05).',
         ),
-        AppDestination(
+        if (employeeAccess.contains(EmployeeAccess.registerMovements)) const AppDestination(
           id: AppDestinationId.movements,
           label: 'Movimientos',
           icon: Icons.swap_horiz_outlined,
@@ -195,7 +198,7 @@ List<AppDestination> destinationsForRole(UserRole role) {
           group: AppDestinationGroup.inventory,
           description: 'Registro de entradas y salidas de inventario (F07).',
         ),
-        AppDestination(
+        const AppDestination(
           id: AppDestinationId.profile,
           label: 'Perfil',
           icon: Icons.person_outline,

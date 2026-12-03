@@ -8,7 +8,7 @@ const session = {
   role: "ADMIN",
 };
 const activeActor = { role: session.role, business_id: session.business_id, is_active: true };
-const selectActor = "SELECT business_id, role, is_active FROM users WHERE id = $1 FOR SHARE";
+const selectActor = "SELECT business_id, role, is_active, employee_access FROM users WHERE id = $1 FOR SHARE";
 const selectBusiness = "SELECT is_active FROM businesses WHERE id = $1 FOR SHARE";
 
 function fixture(t, { actor = activeActor, business = { is_active: true }, rollbackError = false } = {}) {
@@ -64,6 +64,14 @@ test("el administrador de plataforma revalida su cuenta sin exigir una empresa a
     resource: "resultado",
   });
   assert(!client.query.mock.calls.some(({ arguments: [sql] }) => sql === selectBusiness));
+});
+
+test("el permiso de escritura se lee de la cuenta bloqueada, no de la sesión anterior", async (t) => {
+  const employee = { ...session, role: "EMPLOYEE", employee_access: ["confirm_sales"] };
+  const { write } = fixture(t, { actor: { ...employee, is_active: true, employee_access: [] } });
+  const operation = t.mock.fn();
+  assert.deepEqual(await write(employee, operation, "confirm_sales"), { status: "employee_access_denied" });
+  assert.equal(operation.mock.callCount(), 0);
 });
 
 test("una mutación fallida ejecuta rollback y descarta la conexión si rollback falla", async (t) => {

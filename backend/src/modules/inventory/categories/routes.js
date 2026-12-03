@@ -3,6 +3,7 @@ import { requireRoles } from "../../../core/auth/session.js";
 import { notFound, sendError } from "../../../core/http/errors.js";
 import { jsonBody } from "../../../core/http/json.js";
 import { pagination } from "../../../core/http/pagination.js";
+import { requireEmployeeAccess, viewInventory } from "../../../core/security/employee-access.js";
 import { respondToAuthorizedWrite } from "../../../core/security/write-response.js";
 import { isUuid, normalizeName } from "../../../core/validation.js";
 
@@ -46,9 +47,10 @@ async function respondToCategoryWrite(response, status, save) {
 export function createCategoryRouter({ categories, writeCategories }) {
   const router = express.Router();
   const adminOnly = requireRoles("ADMIN");
+  const viewCategories = requireEmployeeAccess(viewInventory);
 
   router.route("/categories")
-    .get(async (request, response) => {
+    .get(viewCategories, async (request, response) => {
       const page = pagination(request.query);
       if (!page) {
         return sendError(response, 400, "VALIDATION_ERROR", "Revisa limit y offset.");
@@ -66,7 +68,7 @@ export function createCategoryRouter({ categories, writeCategories }) {
     );
 
   router.route("/categories/:categoryId")
-    .get(requireCategoryId, async (request, response) => {
+    .get(viewCategories, requireCategoryId, async (request, response) => {
       const category = await categories.findById(request.businessId, request.params.categoryId);
       return category ? response.json(category) : notFound(response);
     })

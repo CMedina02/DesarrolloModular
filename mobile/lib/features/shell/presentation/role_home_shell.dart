@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
@@ -38,7 +40,35 @@ class RoleHomeShell extends ConsumerStatefulWidget {
 class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
   static const int _maxMobileDirectItems = 3;
 
-  int _selectedIndex = 0;
+  AppDestinationId? _selectedDestination;
+  Timer? _accessRefreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleAccessRefresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant RoleHomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.role != widget.user.role) _scheduleAccessRefresh();
+  }
+
+  void _scheduleAccessRefresh() {
+    _accessRefreshTimer?.cancel();
+    if (widget.user.role == UserRole.employee) {
+      _accessRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        unawaited(ref.read(authControllerProvider.notifier).refreshProfile());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _accessRefreshTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _signOut() async {
     final navigator = Navigator.of(context);
@@ -140,7 +170,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
     int currentIndex,
   ) async {
     final overflow = destinations.sublist(_maxMobileDirectItems);
-    final chosenIndex = await showModalBottomSheet<int>(
+    final chosenDestination = await showModalBottomSheet<AppDestinationId>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {
@@ -187,7 +217,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                     trailing: selected
                         ? const Icon(Icons.check, size: 18)
                         : const Icon(Icons.chevron_right, size: 18),
-                    onTap: () => Navigator.of(sheetContext).pop(index),
+                    onTap: () => Navigator.of(sheetContext).pop(destination.id),
                   );
                 }),
               ],
@@ -197,15 +227,19 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
       },
     );
 
-    if (chosenIndex != null && mounted) {
-      setState(() => _selectedIndex = chosenIndex);
+    if (chosenDestination != null && mounted) {
+      setState(() => _selectedDestination = chosenDestination);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final destinations = destinationsForRole(widget.user.role);
-    final safeIndex = _selectedIndex.clamp(0, destinations.length - 1);
+    final destinations = destinationsForRole(
+      widget.user.role,
+      employeeAccess: widget.user.employeeAccess,
+    );
+    final selectedIndex = destinations.indexWhere((item) => item.id == _selectedDestination);
+    final safeIndex = selectedIndex < 0 ? 0 : selectedIndex;
     final current = destinations[safeIndex];
     final sectionTitle = sectionTitleForRole(widget.user.role);
 
@@ -220,7 +254,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final useDesktopSidebar = width >= 960;
-        final useRail = width >= 720 && !useDesktopSidebar;
+        final useRail = width >= 720 && !useDesktopSidebar && destinations.length > 1;
         final isNarrow = width < 720;
 
         final appBar = AppBar(
@@ -280,7 +314,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                 user: widget.user,
                 destinations: destinations,
                 selectedIndex: safeIndex,
-                onSelected: (index) => setState(() => _selectedIndex = index),
+                onSelected: (index) => setState(() => _selectedDestination = destinations[index].id),
               ),
               Expanded(child: body),
             ],
@@ -300,7 +334,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                           selectedIndex: safeIndex,
                           labelType: NavigationRailLabelType.all,
                           onDestinationSelected: (index) {
-                            setState(() => _selectedIndex = index);
+                            setState(() => _selectedDestination = destinations[index].id);
                           },
                           leading: const Padding(
                             padding: EdgeInsets.symmetric(
@@ -336,7 +370,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         return Scaffold(
           appBar: appBar,
           body: content,
-          bottomNavigationBar: isNarrow
+          bottomNavigationBar: isNarrow && destinations.length > 1
               ? _buildMobileBottomBar(destinations, safeIndex)
               : null,
         );
@@ -357,7 +391,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         child: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (index) {
-            setState(() => _selectedIndex = index);
+            setState(() => _selectedDestination = destinations[index].id);
           },
           destinations: destinations
               .map(
@@ -386,7 +420,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
           if (index == _maxMobileDirectItems) {
             _openMobileOverflowMenu(destinations, safeIndex);
           } else {
-            setState(() => _selectedIndex = index);
+            setState(() => _selectedDestination = destinations[index].id);
           }
         },
         destinations: [
@@ -825,6 +859,8 @@ class _ProfileView extends ConsumerWidget {
                     label: 'Empresa (business_id)',
                     value: user.businessId ?? 'Instalación global (null)',
                   ),
+                  if (user.role == UserRole.employee && user.employeeAccess.isEmpty)
+                    const Text('Tu cuenta aún no tiene accesos a Inventario ni Ventas. Consulta con tu administrador.'),
                   const SizedBox(height: AppSpacing.lg),
                   OutlinedButton.icon(
                     onPressed: () async {

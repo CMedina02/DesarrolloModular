@@ -157,6 +157,62 @@ test("B18 · Búsqueda completa, zona horaria y cambios de contraseña", { timeo
   });
 });
 
+test("B19 · Accesos de empleados por empresa", { timeout: 90_000 }, async (t) => {
+  const api = await startIntegration(t, process.env.INTEGRATION_DATABASE_URL);
+  const platform = (await api.login(api.email)).access_token;
+  const a = await provisionCompany(api, platform, "accesos-a");
+  const b = await provisionCompany(api, platform, "accesos-b");
+  await api.call("PUT", a.path + "/modules/sales", { token: platform, body: { enabled: true } });
+
+  const token = a.EMPLOYEE.token;
+  const profile = async () => (await api.call("GET", "/api/v1/auth/me", { token })).data;
+  const edit = (employeeAccess, { actor = a.ADMIN.token, company = a, user = a.EMPLOYEE.id, status = 200 } = {}) =>
+    api.call("PATCH", `${company.path}/users/${user}`, { token: actor, body: { employee_access: employeeAccess }, status });
+  const byPath = (path, status = 200) => api.call("GET", a.inventory + path, { token, status });
+  const denied = (result) => assert.equal(result.data.error.code, "EMPLOYEE_ACCESS_DENIED");
+
+  assert.deepEqual((await profile()).employee_access, ["view_inventory", "register_movements", "confirm_sales"]);
+  await edit(["confirm_sales"], { actor: token, status: 403 });
+  await edit(["confirm_sales"], { actor: b.ADMIN.token, status: 404 });
+  await edit(["confirm_sales"], { user: b.EMPLOYEE.id, status: 404 });
+  await edit(["confirm_sales"], { user: a.ADMIN.id, actor: platform, status: 404 });
+  await edit(["ADMIN"], { status: 400 });
+  await edit(["confirm_sales", "confirm_sales"], { status: 400 });
+
+  const product = await newProduct(api, a, "PERMISOS-001");
+  await move(api, a, product, a.ADMIN.token, { movement_type: "IN", quantity: "3.000" });
+  const sale = (status) => checkout(api, a, { token, body: cart([[product, "1.000"]], "19.90"), status });
+  const entry = (status) => move(api, a, product, token, { movement_type: "IN", quantity: "1.000" }, status);
+
+  assert.deepEqual((await edit(["confirm_sales"])).data.employee_access, ["confirm_sales"]);
+  assert.deepEqual((await profile()).employee_access, ["confirm_sales"]);
+  await byPath("/products");
+  await byPath("/products/" + product.id);
+  denied(await byPath("/categories", 403));
+  denied(await byPath("/categories/" + a.categoryId, 403));
+  denied(await entry(403));
+  await sale(201);
+  await api.call("GET", a.path + "/sales", { token, status: 403 });
+
+  await edit(["register_movements"]);
+  await byPath("/products");
+  await entry(201);
+  denied(await sale(403));
+  denied(await byPath("/categories", 403));
+
+  await edit(["view_inventory"]);
+  await byPath("/products");
+  await byPath("/categories");
+  denied(await entry(403));
+  denied(await sale(403));
+
+  assert.deepEqual((await edit([])).data.employee_access, []);
+  assert.deepEqual((await profile()).employee_access, []);
+  denied(await byPath("/products", 403));
+  denied(await byPath("/products/" + product.id, 403));
+  await checkBalance(api, a, product, "3.000", 3);
+});
+
 test("B11 · Integración de Inventario con PostgreSQL", { timeout: 90_000 }, async (t) => {
   const url = process.env.INTEGRATION_DATABASE_URL;
   assert(url, "Configura INTEGRATION_DATABASE_URL con una base PostgreSQL de pruebas. Consulta docs/tasks/backend/B11.md.");

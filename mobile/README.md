@@ -66,6 +66,12 @@ Cada usuario puede cambiar su contraseña en **Perfil**. Los administradores
 pueden restablecer las de empleados desde **Empleados** o **Usuarios**, según
 su rol. El cambio invalida las sesiones anteriores de la cuenta.
 
+En **Empleados → Editar empleado → Accesos**, el administrador puede habilitar
+**Consultar inventario**, **Registrar movimientos** y **Realizar ventas** por
+cuenta. Los módulos de la empresa también deben estar activos. El servidor
+aplica el cambio al guardar y el menú de una sesión abierta se actualiza en la
+siguiente comprobación del perfil, cada 30 segundos mientras la app esté activa.
+
 ### Clientes nativos
 
 Selecciona el dispositivo con `flutter devices`. El emulador Android usa

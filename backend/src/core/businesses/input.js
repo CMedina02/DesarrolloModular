@@ -1,9 +1,10 @@
 import { normalizeEmail } from "../auth/input.js";
 import { isValidPassword, minimumNewPasswordLength } from "../auth/password.js";
+import { employeeAccessKeys } from "../security/employee-access.js";
 import { normalizeName } from "../validation.js";
 
 const businessFields = ["name", "is_active", "time_zone"];
-const userFields = ["name", "email", "role", "is_active"];
+const userFields = ["name", "email", "role", "is_active", "employee_access"];
 const userCreateFields = [...userFields, "password"];
 
 function hasAllowedFields(body, allowed) {
@@ -47,16 +48,19 @@ export function userInput(body, creating) {
     return null;
   }
 
-  const { name: rawName, email: rawEmail, role, password, is_active: isActive } = body;
+  const { name: rawName, email: rawEmail, role, password, is_active: isActive, employee_access: employeeAccess } = body;
   const name = normalizeName(rawName, 150);
   const email = normalizeEmail(rawEmail);
   if (((creating || rawName !== undefined) && !name) ||
       ((creating || rawEmail !== undefined) && !email) ||
       ((creating || role !== undefined) && !["ADMIN", "EMPLOYEE"].includes(role)) ||
       (creating && !isValidPassword(password, minimumNewPasswordLength)) ||
+      (employeeAccess !== undefined && (role === "ADMIN" || !Array.isArray(employeeAccess) ||
+        employeeAccess.length > employeeAccessKeys.length || new Set(employeeAccess).size !== employeeAccess.length ||
+        !employeeAccess.every((key) => employeeAccessKeys.includes(key)))) ||
       (isActive !== undefined && typeof isActive !== "boolean")) {
     return null;
   }
 
-  return { name, email, role, password, isActive };
+  return { name, email, role, password, isActive, ...(employeeAccess !== undefined && { employeeAccess }) };
 }

@@ -15,6 +15,18 @@ enum UserRole {
   }
 }
 
+enum EmployeeAccess {
+  viewInventory('view_inventory', 'Consultar inventario'),
+  registerMovements('register_movements', 'Registrar movimientos'),
+  confirmSales('confirm_sales', 'Realizar ventas');
+
+  const EmployeeAccess(this.apiValue, this.label);
+  final String apiValue;
+  final String label;
+
+  static const all = {viewInventory, registerMovements, confirmSales};
+}
+
 enum ModuleKey {
   inventory('inventory'),
   sales('sales');

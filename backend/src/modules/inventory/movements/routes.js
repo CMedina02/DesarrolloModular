@@ -3,6 +3,7 @@ import { forbidden, requireRoles } from "../../../core/auth/session.js";
 import { sendError } from "../../../core/http/errors.js";
 import { jsonBody } from "../../../core/http/json.js";
 import { pagination } from "../../../core/http/pagination.js";
+import { registerMovements, requireEmployeeAccess } from "../../../core/security/employee-access.js";
 import { respondToAuthorizedWrite } from "../../../core/security/write-response.js";
 import { movementFilters, movementInput } from "./input.js";
 import { calculateStock, StockError } from "./stock.js";
@@ -21,7 +22,7 @@ export function createMovementRouter({ products, movements, writeInventory }) {
     return response.json({ items, ...page });
   });
 
-  router.post("/movements", jsonBody, async (request, response) => {
+  router.post("/movements", requireEmployeeAccess(registerMovements), jsonBody, async (request, response) => {
     const movement = movementInput(request.body);
     if (!movement) {
       return sendError(response, 400, "VALIDATION_ERROR", "Revisa el tipo, la cantidad y el motivo del movimiento.");
@@ -42,7 +43,7 @@ export function createMovementRouter({ products, movements, writeInventory }) {
         const stock = calculateStock(product, movement);
         await products.setStock(client, businessId, movement.productId, stock.after);
         return movements.create(client, { ...movement, ...stock, businessId, userId: authUser.id });
-      });
+      }, registerMovements);
 
       return respondToAuthorizedWrite(response, 201, outcome);
     } catch (error) {

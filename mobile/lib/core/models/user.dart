@@ -13,6 +13,7 @@ class User {
     required this.createdAt,
     required this.updatedAt,
     this.businessTimeZone,
+    this.employeeAccess = EmployeeAccess.all,
   });
 
   final String id;
@@ -24,8 +25,10 @@ class User {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? businessTimeZone;
+  final Set<EmployeeAccess> employeeAccess;
 
   factory User.fromJson(Map<String, dynamic> json) {
+    final access = json['employee_access'] as List<dynamic>?;
     return User(
       id: json['id'] as String,
       businessId: json['business_id'] as String?,
@@ -36,6 +39,9 @@ class User {
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       businessTimeZone: json['business_time_zone'] as String?,
+      employeeAccess: access == null
+          ? EmployeeAccess.all
+          : Set.unmodifiable(EmployeeAccess.values.where((value) => access.contains(value.apiValue))),
     );
   }
 }
@@ -96,6 +102,7 @@ class UserCreateRequest {
     required this.role,
     required this.password,
     this.isActive,
+    this.employeeAccess,
   });
 
   final String name;
@@ -103,6 +110,7 @@ class UserCreateRequest {
   final UserRole role;
   final String password;
   final bool? isActive;
+  final Set<EmployeeAccess>? employeeAccess;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -110,6 +118,8 @@ class UserCreateRequest {
         'role': role.apiValue,
         'password': password,
         if (isActive != null) 'is_active': isActive,
+        if (employeeAccess != null)
+          'employee_access': employeeAccess!.map((access) => access.apiValue).toList(),
       };
 
   @override
@@ -125,17 +135,21 @@ class UserUpdateRequest {
     this.email,
     this.role,
     this.isActive,
+    this.employeeAccess,
   });
 
   final String? name;
   final String? email;
   final UserRole? role;
   final bool? isActive;
+  final Set<EmployeeAccess>? employeeAccess;
 
   Map<String, dynamic> toJson() => {
         if (name != null) 'name': name,
         if (email != null) 'email': email,
         if (role != null) 'role': role!.apiValue,
         if (isActive != null) 'is_active': isActive,
+        if (employeeAccess != null)
+          'employee_access': employeeAccess!.map((access) => access.apiValue).toList(),
       };
 }

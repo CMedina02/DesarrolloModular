@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -344,10 +345,17 @@ void main() {
         expect(find.byKey(const Key('user_role_field')), findsNothing);
         expect(find.byKey(const Key('user_password_field')), findsNothing);
         await tester.enterText(find.byKey(const Key('user_name_field')), 'Operación Uno');
+        for (final access in ['view_inventory', 'register_movements']) {
+          final checkbox = find.byKey(Key('employee_access_$access'));
+          await tester.ensureVisible(checkbox);
+          await tester.tap(checkbox);
+          await tester.pumpAndSettle();
+        }
         await tester.tap(find.byKey(const Key('user_save_button')));
         await tester.pumpAndSettle();
         expect(find.text('Operación Uno'), findsOneWidget);
         expect(users.first['role'], 'EMPLOYEE');
+        expect(users.first['employee_access'], ['confirm_sales']);
       },
     );
 
@@ -390,6 +398,65 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'en móvil el menú sigue los permisos actualizados de la misma sesión',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        var access = ['confirm_sales'];
+        final client = MockClient((request) async {
+          final path = request.url.path;
+          final Object body;
+          if (path == '/api/v1/auth/me') {
+            body = {
+              'id': '66666666-6666-4666-8666-666666666666',
+              'business_id': bizA,
+              'name': 'Turno de caja',
+              'email': 'caja@alfa.local',
+              'role': 'EMPLOYEE',
+              'is_active': true,
+              'employee_access': access,
+              'created_at': '2026-11-20T18:00:00Z',
+              'updated_at': '2026-11-20T18:00:00Z',
+            };
+          } else if (path == '/api/v1/businesses/$bizA/modules') {
+            body = [
+              {'key': 'inventory', 'enabled': true},
+              {'key': 'sales', 'enabled': true},
+            ];
+          } else {
+            body = {'items': [], 'limit': 25, 'offset': 0};
+          }
+          return http.Response(jsonEncode(body), 200,
+              headers: {'content-type': 'application/json'});
+        });
+
+        await pumpLoggedInApp(tester, client: client);
+        Finder item(String label) => find.widgetWithText(NavigationDestination, label);
+        expect(item('Nueva venta'), findsOneWidget);
+        expect(item('Catálogo'), findsNothing);
+        expect(item('Movimientos'), findsNothing);
+
+        access = ['view_inventory', 'register_movements'];
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        expect(item('Catálogo'), findsOneWidget);
+        expect(item('Categorías'), findsOneWidget);
+        expect(item('Movimientos'), findsOneWidget);
+        expect(item('Nueva venta'), findsNothing);
+
+        access = [];
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.text('Perfil de cuenta'), findsOneWidget);
+        expect(find.text('Iniciar sesión'), findsNothing);
+      },
+    );
 
     testWidgets(
       'EMPLOYEE ve estado deshabilitado cuando Inventario está apagado',

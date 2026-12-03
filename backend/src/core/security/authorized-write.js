@@ -1,9 +1,10 @@
 import { withTransaction } from "../database/transaction.js";
+import { hasAnyEmployeeAccess } from "./employee-access.js";
 
 export function createAuthorizedWrite(pool) {
-  return (session, operation) => withTransaction(pool, async (client) => {
+  return (session, operation, employeeAccess) => withTransaction(pool, async (client) => {
     const { rows: [actor] } = await client.query(
-      "SELECT business_id, role, is_active FROM users WHERE id = $1 FOR SHARE",
+      "SELECT business_id, role, is_active, employee_access FROM users WHERE id = $1 FOR SHARE",
       [session.id]
     );
     if (!actor?.is_active) {
@@ -25,6 +26,9 @@ export function createAuthorizedWrite(pool) {
 
     if (actor.role !== session.role) {
       return { status: "forbidden" };
+    }
+    if (employeeAccess && !hasAnyEmployeeAccess(actor, [employeeAccess])) {
+      return { status: "employee_access_denied" };
     }
 
     return { status: "authorized", resource: await operation(client) };

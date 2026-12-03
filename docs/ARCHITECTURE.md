@@ -18,7 +18,7 @@ El esquema T02 usa UUID y separa cinco tablas. `businesses` y `users` pertenecen
 | --- | --- |
 | `PLATFORM_ADMIN` | Administra empresas, cuentas de empresa y activación de módulos dentro de su instalación. Su `business_id` es nulo. |
 | `ADMIN` | Consulta su empresa, administra sus empleados y catálogo, registra movimientos y consulta historial. Puede registrar ajustes. |
-| `EMPLOYEE` | Consulta categorías y productos activos de su empresa y registra entradas y salidas. |
+| `EMPLOYEE` | Los accesos asignados determinan si puede consultar Inventario, registrar entradas y salidas, o realizar Ventas en su empresa. |
 
 El servidor verifica el JWT y comprueba que la cuenta y, cuando corresponda, su empresa sigan activas. Después valida el rol y compara la empresa solicitada con la empresa autorizada antes de consultar o escribir datos. Las consultas de Inventario incluyen ese ámbito. La API deriva el autor de cada movimiento de la sesión. La llave de movimientos requiere un autor de la misma empresa, por lo que las cuentas `PLATFORM_ADMIN` quedan fuera de las operaciones de Inventario.
 
@@ -27,6 +27,8 @@ Las rutas de empresa comparten un control de ámbito. Para usuarios de empresa, 
 Las contraseñas llegan por HTTPS y se almacenan como hashes. Los perfiles omiten el hash. B03 incorpora la inicialización segura del primer administrador y define la política de contraseñas y vigencia del JWT. El despliegue usa una cuenta PostgreSQL con los permisos necesarios para su función y consultas parametrizadas.
 
 Cada cuenta puede cambiar su contraseña verificando la actual. Los administradores pueden restablecer la clave de empleados dentro de su ámbito. Ambos cambios incrementan la versión de la contraseña y revocan los JWT anteriores de la cuenta.
+
+El administrador de empresa puede configurar los accesos de sus empleados. El administrador de plataforma puede configurarlos en la empresa seleccionada. Los accesos existentes se conservan al migrar. Caja y Movimientos pueden consultar productos activos por necesidad operativa. Express consulta los permisos en cada solicitud y los vuelve a comprobar dentro de la transacción al registrar una venta o movimiento.
 
 ## Activación y desactivación
 

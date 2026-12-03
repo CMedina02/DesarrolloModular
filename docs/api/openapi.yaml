@@ -295,7 +295,7 @@ paths:
       - Usuarios
       summary: Crear un usuario de empresa
       operationId: createUser
-      description: PLATFORM_ADMIN puede crear cuentas ADMIN o EMPLOYEE de la empresa. ADMIN solo puede crear EMPLOYEE de su propia empresa. El correo es único en toda la instalación. El servidor recibe la contraseña por HTTPS y conserva su hash. PLATFORM_ADMIN puede preparar las cuentas de una empresa inactiva.
+      description: PLATFORM_ADMIN puede crear cuentas ADMIN o EMPLOYEE de la empresa. ADMIN solo puede crear EMPLOYEE de su propia empresa. El correo es único en toda la instalación. El servidor recibe la contraseña por HTTPS y conserva su hash. PLATFORM_ADMIN puede preparar las cuentas de una empresa inactiva. employee_access solo se envía para EMPLOYEE.
       x-roles:
       - PLATFORM_ADMIN
       - ADMIN
@@ -337,7 +337,7 @@ paths:
       - Usuarios
       summary: Actualizar un usuario de empresa
       operationId: updateUser
-      description: PLATFORM_ADMIN puede modificar cuentas ADMIN o EMPLOYEE de la empresa. ADMIN solo puede modificar empleados de su empresa. Asignar ADMIN devuelve 403 y un usuario fuera de su alcance devuelve 404. Para conservar el historial se desactiva la cuenta con is_active. Este recurso no administra cuentas PLATFORM_ADMIN.
+      description: PLATFORM_ADMIN puede modificar cuentas ADMIN o EMPLOYEE de la empresa. ADMIN solo puede modificar empleados de su empresa. Asignar ADMIN devuelve 403 y un usuario fuera de su alcance devuelve 404. Para conservar el historial se desactiva la cuenta con is_active. Este recurso no administra cuentas PLATFORM_ADMIN. employee_access reemplaza la lista para EMPLOYEE. Si se omite, se conserva. Solicitar accesos de empleado sobre una cuenta ADMIN devuelve 404.
       x-roles:
       - PLATFORM_ADMIN
       - ADMIN
@@ -502,6 +502,7 @@ paths:
       - Inventario
       summary: Listar categorías
       operationId: listCategories
+      x-employee-access: Un EMPLOYEE requiere view_inventory.
       x-roles:
       - ADMIN
       - EMPLOYEE
@@ -571,6 +572,7 @@ paths:
       - Inventario
       summary: Consultar una categoría
       operationId: getCategory
+      x-employee-access: Un EMPLOYEE requiere view_inventory.
       x-roles:
       - ADMIN
       - EMPLOYEE
@@ -659,6 +661,7 @@ paths:
       - Inventario
       summary: Listar productos
       operationId: listProducts
+      x-employee-access: Un EMPLOYEE necesita al menos un acceso operativo. Caja y Movimientos requieren consultar productos activos.
       x-roles:
       - ADMIN
       - EMPLOYEE
@@ -752,6 +755,7 @@ paths:
       - Inventario
       summary: Consultar un producto
       operationId: getProduct
+      x-employee-access: Un EMPLOYEE necesita al menos un acceso operativo y solo puede consultar productos activos.
       description: EMPLOYEE solo puede consultar productos activos.
       x-roles:
       - ADMIN
@@ -866,6 +870,7 @@ paths:
       - Inventario
       summary: Registrar una entrada, salida o ajuste
       operationId: createMovement
+      x-employee-access: Un EMPLOYEE requiere register_movements para registrar entradas o salidas.
       description: ADMIN y EMPLOYEE pueden registrar IN y OUT. Solo ADMIN puede registrar ADJUSTMENT. El servidor toma user_id de la sesión, deriva el delta y persiste existencias e historial en una transacción. Devuelve 409 por producto inactivo, stock insuficiente, falta de cambio en un ajuste o existencia fuera del rango admitido.
       x-roles:
       - ADMIN
@@ -907,6 +912,7 @@ paths:
       - Ventas
       summary: Confirmar una venta
       operationId: createSale
+      x-employee-access: Un EMPLOYEE requiere confirm_sales. Ambos módulos siguen siendo necesarios.
       description: |-
         Requiere Ventas e Inventario habilitados. Registra el método de pago informado por el vendedor. Acepta hasta 8 KiB de JSON sin compresión.
 
@@ -1435,6 +1441,14 @@ components:
         offset:
           type: integer
           minimum: 0
+    EmployeeAccess:
+      type: array
+      uniqueItems: true
+      maxItems: 3
+      description: Accesos operativos para EMPLOYEE. Un arreglo vacío revoca los tres. Si se omite al crear una cuenta, conserva los tres accesos iniciales.
+      items:
+        type: string
+        enum: [view_inventory, register_movements, confirm_sales]
     User:
       type: object
       additionalProperties: false
@@ -1445,6 +1459,7 @@ components:
       - email
       - role
       - is_active
+      - employee_access
       - created_at
       - updated_at
       properties:
@@ -1470,6 +1485,8 @@ components:
           maxLength: 255
         role:
           "$ref": "#/components/schemas/Role"
+        employee_access:
+          "$ref": "#/components/schemas/EmployeeAccess"
         is_active:
           type: boolean
         created_at:
@@ -1499,6 +1516,8 @@ components:
           enum:
           - ADMIN
           - EMPLOYEE
+        employee_access:
+          "$ref": "#/components/schemas/EmployeeAccess"
         is_active:
           type: boolean
         password:
@@ -1524,6 +1543,8 @@ components:
           enum:
           - ADMIN
           - EMPLOYEE
+        employee_access:
+          "$ref": "#/components/schemas/EmployeeAccess"
         is_active:
           type: boolean
       minProperties: 1

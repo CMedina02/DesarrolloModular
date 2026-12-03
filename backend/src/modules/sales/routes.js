@@ -6,6 +6,7 @@ import { pagination } from "../../core/http/pagination.js";
 import { createModuleWrite, requireEnabledModule } from "../../core/modules/access.js";
 import { inventoryModuleKey, salesModuleKey } from "../../core/modules/catalog.js";
 import { requireBusinessScope } from "../../core/security/business-scope.js";
+import { confirmSales, requireEmployeeAccess } from "../../core/security/employee-access.js";
 import { respondToAuthorizedWrite } from "../../core/security/write-response.js";
 import { isUuid } from "../../core/validation.js";
 import { StockError } from "../inventory/movements/stock.js";
@@ -44,6 +45,7 @@ export function createSalesRouter({ requireSession, authorizedWrite, businessMod
     requireSession,
     requireRoles("ADMIN", "EMPLOYEE"),
     requireBusinessScope,
+    requireEmployeeAccess(confirmSales),
     requireEnabledModule(businessModules, salesModuleKey),
     requireEnabledModule(businessModules, inventoryModuleKey),
     createJsonBody("8kb"),
@@ -56,7 +58,8 @@ export function createSalesRouter({ requireSession, authorizedWrite, businessMod
       const { authUser, businessId } = request;
       try {
         const outcome = await writeSale(authUser, businessId, (client) =>
-          confirmSale(client, { products, movements, sales, businessId, sellerId: authUser.id, input })
+          confirmSale(client, { products, movements, sales, businessId, sellerId: authUser.id, input }),
+          confirmSales
         );
         const result = outcome.resource;
         return respondToAuthorizedWrite(response, result?.replayed ? 200 : 201, { ...outcome, resource: result?.sale });

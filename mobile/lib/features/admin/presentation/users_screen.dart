@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
@@ -366,6 +367,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
   late final TextEditingController _emailController;
   final _passwordController = TextEditingController();
   late UserRole _selectedRole;
+  late final Set<EmployeeAccess> _employeeAccess;
   late bool _isActive;
   bool _submitting = false;
   String? _errorMessage;
@@ -382,6 +384,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
         ? (widget.existing?.role ?? UserRole.employee)
         : UserRole.employee;
     _isActive = widget.existing?.isActive ?? true;
+    _employeeAccess = {...(widget.existing?.employeeAccess ?? EmployeeAccess.all)};
   }
 
   @override
@@ -403,6 +406,11 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
 
     try {
       final repo = ref.read(adminRepositoryProvider);
+      final originalAccess = widget.existing?.employeeAccess ?? EmployeeAccess.all;
+      final changedAccess = _selectedRole == UserRole.employee &&
+              !setEquals(_employeeAccess, originalAccess)
+          ? _employeeAccess
+          : null;
       if (widget.existing == null) {
         await repo.createUser(
           widget.businessId,
@@ -412,6 +420,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
             role: _canAssignAdmin ? _selectedRole : UserRole.employee,
             password: _passwordController.text,
             isActive: _isActive,
+            employeeAccess: changedAccess,
           ),
         );
       } else {
@@ -423,6 +432,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
             email: _emailController.text.trim(),
             role: _canAssignAdmin ? _selectedRole : null,
             isActive: _isActive,
+            employeeAccess: changedAccess,
           ),
         );
       }
@@ -575,6 +585,25 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
                       ? null
                       : (value) => setState(() => _isActive = value),
                 ),
+                if (_selectedRole == UserRole.employee) ...[
+                  const Divider(),
+                  Text('Accesos', style: theme.textTheme.titleSmall),
+                  for (final access in EmployeeAccess.values)
+                    CheckboxListTile(
+                      key: Key('employee_access_${access.apiValue}'),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(access.label),
+                      value: _employeeAccess.contains(access),
+                      onChanged: _submitting ? null : (enabled) => setState(() {
+                        if (enabled == true) {
+                          _employeeAccess.add(access);
+                        } else {
+                          _employeeAccess.remove(access);
+                        }
+                      }),
+                    ),
+                ],
               ],
             ),
           ),

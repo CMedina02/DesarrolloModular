@@ -14,7 +14,7 @@ const initial = new URL("../database/001_schema.sql", import.meta.url);
 const modules = new URL("../database/migrations/004_business_modules.sql", import.meta.url);
 const checks = new URL("../database/003_pruebas.sql", import.meta.url);
 const demo = new URL("../database/002_datos_demo.sql", import.meta.url);
-const versions = ["001_schema", "004_business_modules", "005_sales", "006_business_timezone_and_password_version"];
+const versions = ["001_schema", "004_business_modules", "005_sales", "006_business_timezone_and_password_version", "007_employee_access"];
 
 function runCli(url, ...args) {
   return run(process.execPath, [cli, ...args], {
@@ -88,6 +88,7 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
       { name: "004_business_modules", adopted: true },
       { name: "005_sales", adopted: false },
       { name: versions[3], adopted: false },
+      { name: versions[4], adopted: false },
     ]);
     const { rows } = await pool.query("SELECT * FROM business_modules");
     assert.deepEqual(rows, [{ business_id: business.id, module_key: "inventory", enabled: true }]);
@@ -107,13 +108,21 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
         [version, createHash("sha256").update(sql).digest("hex")]);
     }
     await pool.query(await readFile(demo, "utf8"));
+    const { rows: [employee] } = await pool.query(`
+      INSERT INTO users (business_id, name, email, password_hash, role)
+      SELECT id, 'Empleado existente', 'existente@example.invalid', 'hash-fixture', 'EMPLOYEE'
+      FROM businesses ORDER BY id LIMIT 1
+      RETURNING id
+    `);
     const previousHistory = await history(pool);
     const previousCatalog = await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id");
 
     const { changes } = await migrate(pool);
-    assert.deepEqual(changes, [{ name: "005_sales", adopted: false }, { name: versions[3], adopted: false }]);
+    assert.deepEqual(changes, versions.slice(2).map((name) => ({ name, adopted: false })));
     assert.deepEqual((await history(pool)).slice(0, 2), previousHistory);
     assert.deepEqual((await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id")).rows, previousCatalog.rows);
+    const { rows: [updated] } = await pool.query("SELECT employee_access FROM users WHERE id = $1", [employee.id]);
+    assert.deepEqual(updated.employee_access, ["view_inventory", "register_movements", "confirm_sales"]);
   });
 
   await t.test("una estructura previa parcial se rechaza antes de modificarla", async (t) => {

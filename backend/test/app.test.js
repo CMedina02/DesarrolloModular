@@ -8,6 +8,7 @@ import test from "node:test";
 import { createApp } from "../src/app.js";
 import { hashPassword } from "../src/core/auth/password.js";
 import { createAccessTokens } from "../src/core/auth/token.js";
+import { employeeAccessKeys } from "../src/core/security/employee-access.js";
 
 async function listen(t, checkDatabase, auth = { users: {}, tokens: {} }, administration = {}) {
   const server = createServer(createApp({ checkDatabase, auth, ...administration }));
@@ -232,6 +233,7 @@ async function administrationClient(t, role, administration) {
   const profile = {
     ...userProfile,
     role,
+    ...(role === "EMPLOYEE" && { employee_access: employeeAccessKeys }),
     business_id: role === "PLATFORM_ADMIN" ? null : companyId,
   };
   const tokens = createAccessTokens(Buffer.alloc(32, 21));

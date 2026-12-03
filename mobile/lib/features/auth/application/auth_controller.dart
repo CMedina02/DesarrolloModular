@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/core/network/api_client_provider.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
@@ -28,6 +29,7 @@ class AuthController extends Notifier<AuthState> {
 
   Timer? _expiryTimer;
   bool _restoreStarted = false;
+  bool _refreshingProfile = false;
 
   @override
   AuthState build() {
@@ -122,6 +124,32 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
       );
       return false;
+    }
+  }
+
+  /// Refreshes the user's access without changing the session lifetime.
+  Future<void> refreshProfile() async {
+    final session = state;
+    if (_refreshingProfile || !session.isAuthenticated) return;
+
+    _refreshingProfile = true;
+    try {
+      final updated = await ref.read(authRepositoryProvider).getMe();
+      if (!ref.mounted || !identical(session, state)) return;
+      final user = session.user!;
+      if (user.updatedAt != updated.updatedAt || user.role != updated.role ||
+          user.businessTimeZone != updated.businessTimeZone ||
+          !setEquals(user.employeeAccess, updated.employeeAccess)) {
+        state = AuthState.authenticated(user: updated, expiresAt: session.expiresAt!);
+      }
+    } on ApiException catch (error) {
+      if (ref.mounted && identical(session, state) && error.isAuthFailure) {
+        await handleSessionExpired(message: error.userMessage);
+      }
+    } catch (_) {
+      // Keep the active session if a refresh returns an invalid profile.
+    } finally {
+      _refreshingProfile = false;
     }
   }
 

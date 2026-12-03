@@ -15,6 +15,7 @@ import 'package:inventario_comercial/features/movements/presentation/movements_h
 import 'package:inventario_comercial/features/movements/presentation/movements_screen.dart';
 import 'package:inventario_comercial/features/products/presentation/products_screen.dart';
 import 'package:inventario_comercial/features/sales/presentation/new_sale_screen.dart';
+import 'package:inventario_comercial/features/sales/presentation/sales_history_screen.dart';
 import 'package:inventario_comercial/features/shell/presentation/role_navigation.dart';
 
 /// Authenticated shell displaying only the destinations permitted for [user.role].
@@ -95,6 +96,18 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
           businessId: businessId,
           requireInventory: true,
           child: NewSaleScreen(currentUser: widget.user),
+        );
+      case AppDestinationId.salesHistory:
+        final businessId = widget.user.businessId;
+        if (businessId == null) {
+          return const Center(
+            child: Text('Tu cuenta no tiene una empresa asociada.'),
+          );
+        }
+        return _SalesModuleGate(
+          businessId: businessId,
+          requireInventory: false,
+          child: SalesHistoryScreen(currentUser: widget.user),
         );
       case AppDestinationId.movements:
         final businessId = widget.user.businessId;

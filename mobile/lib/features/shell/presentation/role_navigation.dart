@@ -7,6 +7,7 @@ enum AppDestinationId {
   modules,
   products,
   newSale,
+  salesHistory,
   categories,
   movements,
   history,
@@ -106,6 +107,15 @@ List<AppDestination> destinationsForRole(UserRole role) {
               'Caja rápida con descuento automático de existencias (F13).',
         ),
         AppDestination(
+          id: AppDestinationId.salesHistory,
+          label: 'Ventas',
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long,
+          group: AppDestinationGroup.sales,
+          description:
+              'Historial paginado y detalle por folio de ventas confirmadas (F14).',
+        ),
+        AppDestination(
           id: AppDestinationId.categories,
           label: 'Categorías',
           icon: Icons.category_outlined,
@@ -168,6 +178,15 @@ List<AppDestination> destinationsForRole(UserRole role) {
           group: AppDestinationGroup.sales,
           description:
               'Caja rápida con descuento automático de existencias (F13).',
+        ),
+        AppDestination(
+          id: AppDestinationId.salesHistory,
+          label: 'Ventas',
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long,
+          group: AppDestinationGroup.sales,
+          description:
+              'Historial paginado y detalle por folio de ventas confirmadas (F14).',
         ),
         AppDestination(
           id: AppDestinationId.categories,

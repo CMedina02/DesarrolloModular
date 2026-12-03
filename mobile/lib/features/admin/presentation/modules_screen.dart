@@ -19,7 +19,11 @@ class _ModulesScreenState extends ConsumerState<ModulesScreen> {
   bool _updating = false;
   String? _actionError;
 
-  Future<void> _toggleInventory(String businessId, bool enabled) async {
+  Future<void> _toggleModule(
+    String businessId,
+    ModuleKey moduleKey,
+    bool enabled,
+  ) async {
     if (_updating) return;
     setState(() {
       _updating = true;
@@ -29,7 +33,7 @@ class _ModulesScreenState extends ConsumerState<ModulesScreen> {
     try {
       await ref.read(adminRepositoryProvider).setModuleEnabled(
             businessId,
-            moduleKey: ModuleKey.inventory,
+            moduleKey: moduleKey,
             enabled: enabled,
           );
       ref.invalidate(businessModulesProvider(businessId));
@@ -173,39 +177,86 @@ class _ModulesScreenState extends ConsumerState<ModulesScreen> {
                       final inventory = modules
                           .where((m) => m.key == ModuleKey.inventory)
                           .firstOrNull;
-                      final enabled = inventory?.enabled ?? false;
+                      final inventoryEnabled = inventory?.enabled ?? false;
+                      final sales = modules
+                          .where((m) => m.key == ModuleKey.sales)
+                          .firstOrNull;
+                      final salesEnabled = sales?.enabled ?? false;
 
-                      return Card(
-                        child: SwitchListTile(
-                          key: const Key('inventory_module_switch'),
-                          secondary: AppBrandMark(
-                            size: 40,
-                            icon: Icons.inventory_2_outlined,
-                            backgroundColor: enabled
-                                ? AppColors.successContainer
-                                : AppColors.surfaceSubtle,
-                            foregroundColor: enabled
-                                ? AppColors.success
-                                : AppColors.textSecondary,
-                          ),
-                          title: Text(
-                            'Inventario Comercial 1.0 (inventory)',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              enabled
-                                  ? 'Habilitado. Deshabilitar conserva catálogo, existencias e historial.'
-                                  : 'Deshabilitado por defecto. Habilítalo para permitir el acceso de la empresa.',
+                      return Column(
+                        children: [
+                          Card(
+                            child: SwitchListTile(
+                              key: const Key('inventory_module_switch'),
+                              secondary: AppBrandMark(
+                                size: 40,
+                                icon: Icons.inventory_2_outlined,
+                                backgroundColor: inventoryEnabled
+                                    ? AppColors.successContainer
+                                    : AppColors.surfaceSubtle,
+                                foregroundColor: inventoryEnabled
+                                    ? AppColors.success
+                                    : AppColors.textSecondary,
+                              ),
+                              title: Text(
+                                'Inventario Comercial 1.0 (inventory)',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  inventoryEnabled
+                                      ? 'Habilitado. Deshabilitar conserva catálogo, existencias e historial.'
+                                      : 'Deshabilitado por defecto. Habilítalo para permitir el acceso de la empresa.',
+                                ),
+                              ),
+                              value: inventoryEnabled,
+                              onChanged: _updating
+                                  ? null
+                                  : (nextValue) => _toggleModule(
+                                        activeBusinessId,
+                                        ModuleKey.inventory,
+                                        nextValue,
+                                      ),
                             ),
                           ),
-                          value: enabled,
-                          onChanged: _updating
-                              ? null
-                              : (nextValue) =>
-                                  _toggleInventory(activeBusinessId, nextValue),
-                        ),
+                          const SizedBox(height: AppSpacing.md),
+                          Card(
+                            child: SwitchListTile(
+                              key: const Key('sales_module_switch'),
+                              secondary: AppBrandMark(
+                                size: 40,
+                                icon: Icons.point_of_sale_outlined,
+                                backgroundColor: salesEnabled
+                                    ? AppColors.successContainer
+                                    : AppColors.surfaceSubtle,
+                                foregroundColor: salesEnabled
+                                    ? AppColors.success
+                                    : AppColors.textSecondary,
+                              ),
+                              title: Text(
+                                'Ventas POS (sales)',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  salesEnabled
+                                      ? 'Habilitado. Confirmar ventas requiere también Inventario activo.'
+                                      : 'Deshabilitado por defecto. Habilítalo para operar caja y consultar ventas.',
+                                ),
+                              ),
+                              value: salesEnabled,
+                              onChanged: _updating
+                                  ? null
+                                  : (nextValue) => _toggleModule(
+                                        activeBusinessId,
+                                        ModuleKey.sales,
+                                        nextValue,
+                                      ),
+                            ),
+                          ),
+                        ],
                       );
                     },
                   ),

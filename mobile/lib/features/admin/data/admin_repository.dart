@@ -83,6 +83,7 @@ class AdminRepository {
   Future<List<BusinessModule>> listModules(String businessId) async {
     final rawList = await _apiClient.getJsonList(
       '/businesses/$businessId/modules',
+      queryParameters: const {'include': 'sales'},
     );
     return rawList
         .map((item) => BusinessModule.fromJson(item as Map<String, dynamic>))

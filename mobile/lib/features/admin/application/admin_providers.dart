@@ -87,3 +87,18 @@ final isInventoryEnabledProvider = Provider.family<AsyncValue<bool>, String>(
     });
   },
 );
+
+/// Derived helper indicating whether `sales` is enabled for [businessId].
+final isSalesEnabledProvider = Provider.family<AsyncValue<bool>, String>(
+  (ref, businessId) {
+    final modulesAsync = ref.watch(businessModulesProvider(businessId));
+    return modulesAsync.whenData((modules) {
+      for (final module in modules) {
+        if (module.key == ModuleKey.sales) {
+          return module.enabled;
+        }
+      }
+      return false;
+    });
+  },
+);

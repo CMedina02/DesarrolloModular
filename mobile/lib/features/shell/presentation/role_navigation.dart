@@ -6,6 +6,7 @@ enum AppDestinationId {
   users,
   modules,
   products,
+  newSale,
   categories,
   movements,
   history,
@@ -15,6 +16,7 @@ enum AppDestinationId {
 
 enum AppDestinationGroup {
   platform('Plataforma'),
+  sales('Ventas'),
   inventory('Inventario'),
   business('Empresa'),
   account('Cuenta');
@@ -95,6 +97,15 @@ List<AppDestination> destinationsForRole(UserRole role) {
               'Consulta, alta, edición y desactivación de productos de tu empresa (F06).',
         ),
         AppDestination(
+          id: AppDestinationId.newSale,
+          label: 'Nueva venta',
+          icon: Icons.point_of_sale_outlined,
+          selectedIcon: Icons.point_of_sale,
+          group: AppDestinationGroup.sales,
+          description:
+              'Caja rápida con descuento automático de existencias (F13).',
+        ),
+        AppDestination(
           id: AppDestinationId.categories,
           label: 'Categorías',
           icon: Icons.category_outlined,
@@ -148,6 +159,15 @@ List<AppDestination> destinationsForRole(UserRole role) {
           group: AppDestinationGroup.inventory,
           description:
               'Consulta de productos activos de tu empresa (F06).',
+        ),
+        AppDestination(
+          id: AppDestinationId.newSale,
+          label: 'Nueva venta',
+          icon: Icons.point_of_sale_outlined,
+          selectedIcon: Icons.point_of_sale,
+          group: AppDestinationGroup.sales,
+          description:
+              'Caja rápida con descuento automático de existencias (F13).',
         ),
         AppDestination(
           id: AppDestinationId.categories,

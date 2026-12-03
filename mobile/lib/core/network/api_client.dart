@@ -110,12 +110,14 @@ class ApiClient {
   Future<Map<String, dynamic>> postJson(
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? headers,
     bool authenticated = true,
   }) async {
     final decoded = await _send(
       method: 'POST',
       uri: buildApiUri(path),
       body: body,
+      headers: headers,
       authenticated: authenticated,
     );
     if (decoded is! Map<String, dynamic>) {
@@ -180,10 +182,14 @@ class ApiClient {
     required String method,
     required Uri uri,
     Map<String, dynamic>? body,
+    Map<String, String>? headers,
     required bool authenticated,
   }) async {
     final request = http.Request(method, uri);
     request.headers['Accept'] = 'application/json';
+    if (headers != null) {
+      request.headers.addAll(headers);
+    }
 
     if (authenticated) {
       final token = _tokenProvider?.call()?.trim();

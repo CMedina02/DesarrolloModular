@@ -16,7 +16,8 @@ enum UserRole {
 }
 
 enum ModuleKey {
-  inventory('inventory');
+  inventory('inventory'),
+  sales('sales');
 
   const ModuleKey(this.apiValue);
   final String apiValue;
@@ -25,6 +26,23 @@ enum ModuleKey {
     return ModuleKey.values.firstWhere(
       (key) => key.apiValue == value,
       orElse: () => throw FormatException('Unknown ModuleKey: $value'),
+    );
+  }
+}
+
+enum PaymentMethod {
+  cash('CASH', 'Efectivo'),
+  card('CARD', 'Tarjeta'),
+  transfer('TRANSFER', 'Transferencia');
+
+  const PaymentMethod(this.apiValue, this.label);
+  final String apiValue;
+  final String label;
+
+  static PaymentMethod fromApi(String value) {
+    return PaymentMethod.values.firstWhere(
+      (method) => method.apiValue == value,
+      orElse: () => throw FormatException('Unknown PaymentMethod: $value'),
     );
   }
 }

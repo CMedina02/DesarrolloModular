@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
+import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
 import 'package:inventario_comercial/core/widgets/app_components.dart';
@@ -13,6 +14,7 @@ import 'package:inventario_comercial/features/categories/presentation/categories
 import 'package:inventario_comercial/features/movements/presentation/movements_history_screen.dart';
 import 'package:inventario_comercial/features/movements/presentation/movements_screen.dart';
 import 'package:inventario_comercial/features/products/presentation/products_screen.dart';
+import 'package:inventario_comercial/features/sales/presentation/new_sale_screen.dart';
 import 'package:inventario_comercial/features/shell/presentation/role_navigation.dart';
 
 /// Authenticated shell displaying only the destinations permitted for [user.role].
@@ -81,6 +83,18 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         return _InventoryModuleGate(
           businessId: businessId,
           child: ProductsScreen(currentUser: widget.user),
+        );
+      case AppDestinationId.newSale:
+        final businessId = widget.user.businessId;
+        if (businessId == null) {
+          return const Center(
+            child: Text('Tu cuenta no tiene una empresa asociada.'),
+          );
+        }
+        return _SalesModuleGate(
+          businessId: businessId,
+          requireInventory: true,
+          child: NewSaleScreen(currentUser: widget.user),
         );
       case AppDestinationId.movements:
         final businessId = widget.user.businessId;
@@ -260,28 +274,43 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         } else if (useRail) {
           content = Row(
             children: [
-              NavigationRail(
-                selectedIndex: safeIndex,
-                labelType: NavigationRailLabelType.all,
-                onDestinationSelected: (index) {
-                  setState(() => _selectedIndex = index);
-                },
-                leading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  child: AppBrandMark(
-                    size: 32,
-                    icon: Icons.storefront_outlined,
-                  ),
-                ),
-                destinations: destinations
-                    .map(
-                      (d) => NavigationRailDestination(
-                        icon: Icon(d.icon),
-                        selectedIcon: Icon(d.selectedIcon),
-                        label: Text(d.label),
+              LayoutBuilder(
+                builder: (context, railConstraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: railConstraints.maxHeight,
                       ),
-                    )
-                    .toList(growable: false),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          selectedIndex: safeIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: (index) {
+                            setState(() => _selectedIndex = index);
+                          },
+                          leading: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: AppBrandMark(
+                              size: 32,
+                              icon: Icons.storefront_outlined,
+                            ),
+                          ),
+                          destinations: destinations
+                              .map(
+                                (d) => NavigationRailDestination(
+                                  icon: Icon(d.icon),
+                                  selectedIcon: Icon(d.selectedIcon),
+                                  label: Text(d.label),
+                                ),
+                              )
+                              .toList(growable: false),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
               Expanded(child: body),
             ],
@@ -627,6 +656,87 @@ class _InventoryModuleGate extends ConsumerWidget {
             message:
                 'El módulo de Inventario no está habilitado para tu empresa. '
                 'Solicita a un PLATFORM_ADMIN que lo active. Tus datos se conservan.',
+            action: OutlinedButton.icon(
+              onPressed: () => ref.invalidate(
+                businessModulesProvider(businessId),
+              ),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Actualizar estado'),
+            ),
+          );
+        }
+
+        return child;
+      },
+    );
+  }
+}
+
+class _SalesModuleGate extends ConsumerWidget {
+  const _SalesModuleGate({
+    required this.businessId,
+    required this.requireInventory,
+    required this.child,
+  });
+
+  final String businessId;
+  final bool requireInventory;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final modulesAsync = ref.watch(businessModulesProvider(businessId));
+    final theme = Theme.of(context);
+
+    return modulesAsync.when(
+      loading: () => const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: AppSpacing.md),
+            Text('Consultando módulos de la empresa...'),
+          ],
+        ),
+      ),
+      error: (error, _) {
+        final message = error is ApiException
+            ? error.userMessage
+            : 'No se pudo consultar el estado del módulo Ventas.';
+        return AppStateCard(
+          icon: Icons.error_outline,
+          iconColor: theme.colorScheme.error,
+          title: 'Error al consultar módulos',
+          message: message,
+          action: FilledButton.icon(
+            onPressed: () =>
+                ref.invalidate(businessModulesProvider(businessId)),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Reintentar'),
+          ),
+        );
+      },
+      data: (modules) {
+        final salesEnabled = modules
+            .any((m) => m.key == ModuleKey.sales && m.enabled);
+        final inventoryEnabled = modules
+            .any((m) => m.key == ModuleKey.inventory && m.enabled);
+
+        if (!salesEnabled || (requireInventory && !inventoryEnabled)) {
+          final title = !salesEnabled
+              ? 'Módulo Ventas deshabilitado'
+              : 'Módulo Inventario requerido';
+          final message = !salesEnabled
+              ? 'El módulo de Ventas no está habilitado para tu empresa. '
+                  'Solicita a un PLATFORM_ADMIN que lo active.'
+              : 'Para confirmar ventas se requiere que Inventario esté habilitado '
+                  'junto con Ventas.';
+          return AppStateCard(
+            cardKey: const Key('sales_disabled_banner'),
+            icon: Icons.lock_outline,
+            iconColor: theme.colorScheme.secondary,
+            title: title,
+            message: message,
             action: OutlinedButton.icon(
               onPressed: () => ref.invalidate(
                 businessModulesProvider(businessId),

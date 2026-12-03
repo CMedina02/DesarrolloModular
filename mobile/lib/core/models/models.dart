@@ -6,4 +6,5 @@ export 'health_status.dart';
 export 'movement.dart';
 export 'paginated_list.dart';
 export 'product.dart';
+export 'sale.dart';
 export 'user.dart';

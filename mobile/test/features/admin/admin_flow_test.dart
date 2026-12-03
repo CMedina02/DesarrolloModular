@@ -45,7 +45,7 @@ void main() {
 
   group('F04: Administración de empresas, usuarios y módulos', () {
     testWidgets(
-      'PLATFORM_ADMIN crea empresa y activa Inventario sin afectar otra empresa',
+      'PLATFORM_ADMIN activa Inventario por empresa y puede cambiar roles',
       (tester) async {
         final businesses = <Map<String, dynamic>>[
           {
@@ -59,6 +59,16 @@ void main() {
         final moduleStates = <String, bool>{
           bizA: false,
           bizB: false,
+        };
+        final companyUser = <String, dynamic>{
+          'id': '44444444-4444-4444-8444-444444444444',
+          'business_id': bizA,
+          'name': 'Usuario Alfa',
+          'email': 'usuario@alfa.local',
+          'role': 'EMPLOYEE',
+          'is_active': true,
+          'created_at': '2026-11-20T18:00:00Z',
+          'updated_at': '2026-11-20T18:00:00Z',
         };
 
         final client = MockClient((request) async {
@@ -133,6 +143,23 @@ void main() {
             );
           }
 
+          if (request.url.path == '/api/v1/businesses/$bizA/users' &&
+              request.method == 'GET') {
+            return http.Response(
+              jsonEncode({'items': [companyUser], 'limit': 25, 'offset': 0}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+
+          if (request.url.path == '/api/v1/businesses/$bizA/users/${companyUser['id']}' &&
+              request.method == 'PATCH') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            companyUser['role'] = body['role'];
+            return http.Response(jsonEncode(companyUser), 200,
+                headers: {'content-type': 'application/json'});
+          }
+
           return http.Response('Not found', 404);
         });
 
@@ -165,11 +192,25 @@ void main() {
 
         expect(moduleStates[bizA], isTrue);
         expect(moduleStates[bizB], isFalse);
+
+        await tester.tap(find.text('Usuarios'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Editar cuenta'));
+        await tester.pumpAndSettle();
+        final roleField = find.byKey(const Key('user_role_field'));
+        expect(roleField, findsOneWidget);
+        await tester.tap(roleField);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Administrador de empresa').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('user_save_button')));
+        await tester.pumpAndSettle();
+        expect(companyUser['role'], 'ADMIN');
       },
     );
 
     testWidgets(
-      'ADMIN lista empleados, crea EMPLOYEE y el cliente bloquea asignar ADMIN',
+      'ADMIN crea y edita empleados sin selector de rol',
       (tester) async {
         final users = <Map<String, dynamic>>[
           {
@@ -243,6 +284,15 @@ void main() {
             );
           }
 
+          if (request.url.path == '/api/v1/businesses/$bizA/users/${users.first['id']}' &&
+              request.method == 'PATCH') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body.containsKey('role'), isFalse);
+            users.first.addAll(body);
+            return http.Response(jsonEncode(users.first), 200,
+                headers: {'content-type': 'application/json'});
+          }
+
           return http.Response('Not found', 404);
         });
 
@@ -258,11 +308,7 @@ void main() {
         await tester.tap(find.byKey(const Key('create_user_fab')));
         await tester.pumpAndSettle();
 
-        // Client locks role to EMPLOYEE only (helper text shown, ADMIN not offered)
-        expect(
-          find.text('Solo PLATFORM_ADMIN puede asignar el rol ADMIN.'),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('user_role_field')), findsNothing);
 
         await tester.enterText(
           find.byKey(const Key('user_name_field')),
@@ -291,6 +337,17 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Empleado Dos'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Editar cuenta').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Editar empleado'), findsOneWidget);
+        expect(find.byKey(const Key('user_role_field')), findsNothing);
+        expect(find.byKey(const Key('user_password_field')), findsNothing);
+        await tester.enterText(find.byKey(const Key('user_name_field')), 'Operación Uno');
+        await tester.tap(find.byKey(const Key('user_save_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Operación Uno'), findsOneWidget);
+        expect(users.first['role'], 'EMPLOYEE');
       },
     );
 

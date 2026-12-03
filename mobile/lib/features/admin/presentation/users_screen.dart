@@ -401,8 +401,6 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
       _errorMessage = null;
     });
 
-    final roleToSend = _canAssignAdmin ? _selectedRole : UserRole.employee;
-
     try {
       final repo = ref.read(adminRepositoryProvider);
       if (widget.existing == null) {
@@ -411,7 +409,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
           UserCreateRequest(
             name: _nameController.text.trim(),
             email: _emailController.text.trim(),
-            role: roleToSend,
+            role: _canAssignAdmin ? _selectedRole : UserRole.employee,
             password: _passwordController.text,
             isActive: _isActive,
           ),
@@ -423,7 +421,7 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
           UserUpdateRequest(
             name: _nameController.text.trim(),
             email: _emailController.text.trim(),
-            role: roleToSend,
+            role: _canAssignAdmin ? _selectedRole : null,
             isActive: _isActive,
           ),
         );
@@ -460,16 +458,12 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     final theme = Theme.of(context);
-    final allowedRoles = _canAssignAdmin
-        ? const [UserRole.admin, UserRole.employee]
-        : const [UserRole.employee];
+    final title = _canAssignAdmin
+        ? (isEdit ? 'Editar cuenta' : 'Nuevo usuario de empresa')
+        : (isEdit ? 'Editar empleado' : 'Nuevo empleado');
 
     return AlertDialog(
-      title: Text(
-        isEdit
-            ? 'Editar cuenta'
-            : (_canAssignAdmin ? 'Nuevo usuario de empresa' : 'Nuevo empleado'),
-      ),
+      title: Text(title),
       content: SingleChildScrollView(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -520,33 +514,38 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<UserRole>(
-                  key: const Key('user_role_field'),
-                  initialValue: _selectedRole,
-                  decoration: InputDecoration(
-                    labelText: 'Rol',
-                    border: const OutlineInputBorder(),
-                    helperText: _canAssignAdmin
-                        ? null
-                        : 'Solo PLATFORM_ADMIN puede asignar el rol ADMIN.',
-                  ),
-                  items: allowedRoles
-                      .map(
-                        (role) => DropdownMenuItem<UserRole>(
-                          value: role,
-                          child: Text(role.apiValue),
+                if (_canAssignAdmin) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<UserRole>(
+                    key: const Key('user_role_field'),
+                    initialValue: _selectedRole,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Rol',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: UserRole.admin,
+                        child: Text(
+                          'Administrador de empresa',
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      )
-                      .toList(growable: false),
-                  onChanged: _submitting || !_canAssignAdmin
-                      ? null
-                      : (role) {
-                          if (role != null) {
-                            setState(() => _selectedRole = role);
-                          }
-                        },
-                ),
+                      ),
+                      DropdownMenuItem(
+                        value: UserRole.employee,
+                        child: Text('Empleado'),
+                      ),
+                    ],
+                    onChanged: _submitting
+                        ? null
+                        : (role) {
+                            if (role != null) {
+                              setState(() => _selectedRole = role);
+                            }
+                          },
+                  ),
+                ],
                 if (!isEdit) ...[
                   const SizedBox(height: 12),
                   TextFormField(

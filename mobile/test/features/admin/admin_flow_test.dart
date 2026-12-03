@@ -45,6 +45,79 @@ void main() {
   }
 
   group('F04: Administración de empresas, usuarios y módulos', () {
+    testWidgets('Usuarios vuelve a consultar el alcance cuando cambia la cuenta', (tester) async {
+      Map<String, dynamic> user(String id, String name, String role, String? businessId) => {
+        'id': id,
+        'business_id': businessId,
+        'name': name,
+        'email': '$id@demo.test',
+        'role': role,
+        'is_active': true,
+        'created_at': '2026-11-20T18:00:00Z',
+        'updated_at': '2026-11-20T18:00:00Z',
+      };
+      final admin = user('admin', 'Administración Demo', 'ADMIN', bizA);
+      final employee = user('employee', 'Operación Demo', 'EMPLOYEE', bizA);
+      final platform = user('platform', 'Plataforma Demo', 'PLATFORM_ADMIN', null);
+      Map<String, dynamic> page(List<Map<String, dynamic>> items) => {
+        'items': items, 'limit': 25, 'offset': 0,
+      };
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        final Object body;
+        if (path == '/api/v1/auth/me') {
+          body = admin;
+        } else if (path == '/api/v1/auth/login') {
+          final isPlatform = (jsonDecode(request.body) as Map)['email'] == 'platform@demo.test';
+          body = {
+            'access_token': isPlatform ? 'platform-jwt' : 'company-jwt',
+            'token_type': 'Bearer',
+            'expires_in': 900,
+            'user': isPlatform ? platform : admin,
+          };
+        } else if (path == '/api/v1/businesses') {
+          body = page([{
+            'id': bizA, 'name': 'Comercio Demo', 'is_active': true,
+            'created_at': '2026-11-20T18:00:00Z',
+            'updated_at': '2026-11-20T18:00:00Z',
+          }]);
+        } else if (path.endsWith('/users')) {
+          final isPlatform = request.headers['authorization'] == 'Bearer platform-jwt';
+          body = page([if (isPlatform) admin, employee]);
+        } else if (path.endsWith('/modules')) {
+          body = [{'key': 'inventory', 'enabled': true}];
+        } else {
+          body = page([]);
+        }
+        return http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+      });
+
+      Future<void> switchAccount(String email, String destination) async {
+        await tester.tap(find.byKey(const Key('shell_logout_button')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('login_email_field')), email);
+        await tester.enterText(find.byKey(const Key('login_password_field')), 'Demo-clave123');
+        await tester.tap(find.byKey(const Key('login_submit_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('shell_nav_$destination')));
+        await tester.pumpAndSettle();
+      }
+
+      await pumpLoggedInApp(tester, client: client);
+      await tester.tap(find.byKey(const Key('shell_nav_employees')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Operación Demo'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Administración Demo'), findsNothing);
+
+      await switchAccount('platform@demo.test', 'users');
+      expect(find.widgetWithText(ListTile, 'Operación Demo'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Administración Demo'), findsOneWidget);
+
+      await switchAccount('admin@demo.test', 'employees');
+      expect(find.widgetWithText(ListTile, 'Operación Demo'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Administración Demo'), findsNothing);
+    });
+
     testWidgets(
       'PLATFORM_ADMIN activa Inventario por empresa y puede cambiar roles',
       (tester) async {

@@ -33,10 +33,11 @@ Future<T> runWithSessionGuard<T>(
   Ref ref,
   Future<T> Function() action,
 ) async {
+  final token = ref.read(authTokenProvider);
   try {
     return await action();
   } on ApiException catch (e) {
-    if (e.isAuthFailure) {
+    if (e.isAuthFailure && ref.mounted && ref.read(authTokenProvider) == token) {
       await ref.read(authControllerProvider.notifier).handleSessionExpired(
             message: e.userMessage,
           );
@@ -53,9 +54,12 @@ final businessesProvider = FutureProvider<PaginatedList<Business>>((ref) async {
   );
 });
 
-/// Paginated list of users for a given [businessId].
-final businessUsersProvider =
-    FutureProvider.family<PaginatedList<User>, String>((ref, businessId) async {
+/// The visible users depend on both the selected business and the session.
+final businessUsersProvider = FutureProvider.autoDispose
+    .family<PaginatedList<User>, String>((ref, businessId) async {
+  if (ref.watch(authTokenProvider) == null) {
+    return const PaginatedList<User>(items: [], limit: 25, offset: 0);
+  }
   return runWithSessionGuard(
     ref,
     () => ref.watch(adminRepositoryProvider).listUsers(businessId),

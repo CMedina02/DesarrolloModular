@@ -48,11 +48,11 @@ flutter build web --no-web-resources-cdn
 
 ### Web
 
-Sigue el [arranque web local](../README.md#arranque-web-local). Si
+Sigue el [arranque web local con Supabase](../README.md#arranque-web-local-con-supabase). Si
 `API_BASE_URL` se omite, Flutter Web usa el origen de la página. El modo web
 de Express sirve la compilación y la API en ese mismo origen.
 
-Para los flujos con roles, prepara PostgreSQL siguiendo la [guía B12](../docs/tasks/backend/B12.md).
+Para los flujos con roles, configura el perfil según la [guía B17](../docs/tasks/backend/B17.md).
 Crea cuentas de prueba para `PLATFORM_ADMIN`, `ADMIN` y `EMPLOYEE`, y activa
 Inventario para la empresa de prueba.
 
@@ -86,7 +86,7 @@ flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-de
    - `flutter analyze` (sin errores ni advertencias).
    - `flutter test` (incluyendo F01–F14: tema 60-20-10, navegación responsiva, `NewSaleScreen` y `SalesHistoryScreen`).
    - `flutter build web --no-web-resources-cdn --no-wasm-dry-run`.
-2. **Arranque integrado con Supabase:** desde `backend/`, ejecutar `node --env-file=.env.supabase src/server.js --web` y verificar `GET /health` y `GET /health/db` en `http://127.0.0.1:3000`. El perfil privado y el certificado se preparan según [B17](../docs/tasks/backend/B17.md).
+2. **Arranque integrado con Supabase:** desde `backend/`, ejecutar `npm.cmd run start:web` en PowerShell y verificar `GET /health` y `GET /health/db` en `http://127.0.0.1:3000`. El perfil privado y el certificado se preparan según [B17](../docs/tasks/backend/B17.md).
 3. **Roles y activación de módulos:**
    - `PLATFORM_ADMIN`: confirmar que **Módulos** muestra `inventory` y `sales` independientes; activar ambos para la empresa demo.
    - `ADMIN`: revisar rediseño 60-20-10 en escritorio y móvil web (`390 px`, incluyendo hoja **Más**), acceso a **Nueva venta** y **Ventas**.

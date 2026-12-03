@@ -6,7 +6,7 @@ PostgreSQL 13 o posterior y `psql`. El esquema usa UUID generados con `gen_rando
 
 ## Instalación y migraciones
 
-Desde `backend/`, configura `DATABASE_URL` y ejecuta `npm run migrate`.
+Desde `backend/`, configura `DATABASE_URL` en `.env.supabase` siguiendo [B17](../../docs/tasks/backend/B17.md) y ejecuta `npm run migrate`.
 Para incorporar una base existente instalada con los scripts oficiales de T02
 o B06, sigue el procedimiento de adopción.
 [Guía de instalación B12](../../docs/tasks/backend/B12.md)

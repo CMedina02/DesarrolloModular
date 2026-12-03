@@ -9,43 +9,39 @@ Repositorio para una plataforma modular orientada a pequeños comercios. El prim
 - `mobile/`: aplicación Flutter de Inventario Comercial para web, con proyecto Android.
 - `docs/`: documentación del proyecto.
 
-## Arranque web local
+## Arranque web local con Supabase
 
-Con Flutter en el `PATH`, PostgreSQL en ejecución y el backend configurado,
-ejecuta este comando desde la raíz del repositorio. Compila el cliente y
-arranca Express en modo web.
+Con Flutter en el `PATH`, Node.js 22.21 o posterior y el perfil privado
+`backend/.env.supabase` configurado, ejecuta este comando desde la raíz del
+repositorio. Compila Flutter y arranca Express en tu computadora con la base
+de Supabase.
 
 ```bash
 bash scripts/start-web.sh
 ```
 
-Para la primera instalación con una base vacía, crea la base y prepara
-`backend/.env` según la guía de instalación. Después ejecuta
-`bash scripts/start-web.sh --setup` para instalar las dependencias del backend,
-aplicar las migraciones y arrancar la web. Crea el primer administrador desde
-otra terminal siguiendo la guía B03.
+En el primer arranque usa `bash scripts/start-web.sh --setup` para instalar las
+dependencias del backend. El esquema compartido ya está migrado. Las
+migraciones de otros proyectos o versiones se ejecutan explícitamente.
 
 Abre [la aplicación](http://127.0.0.1:3000). Express sirve Flutter y la API
 desde la misma dirección. Para publicar este modo web, usa HTTPS en el
 dominio público y conserva la API bajo ese mismo origen.
 
-## Web local con PostgreSQL en Supabase
-
-Express puede usar el perfil privado `backend/.env.supabase` para conectarse
-a Supabase mientras Flutter Web se ejecuta en el navegador local. La
-[guía B17](docs/tasks/backend/B17.md) explica el arranque desde Linux o Windows
-y cómo verificar Ventas contra la base compartida.
+La [guía B17](docs/tasks/backend/B17.md#4-arranque-reproducible) explica cómo
+preparar el perfil y arrancar desde PowerShell. Si la compilación ya existe,
+ejecuta `npm run start:web` desde `backend/` para servirla.
 
 ## Instalación del backend
 
-Requiere Node.js 22.21 o posterior y una base PostgreSQL. Desde `backend/`,
-instala las dependencias con `npm ci` y prepara `.env` a partir de
-`.env.example`. Configura `DATABASE_URL` y una clave `JWT_SECRET`.
+Desde `backend/`, instala las dependencias con `npm ci` y prepara
+`.env.supabase` a partir de `.env.example`. Configura la `DATABASE_URL` de
+Supabase con TLS y una clave `JWT_SECRET`. Los comandos de arranque y
+administración toman la dirección de la base directamente de ese perfil.
 
-En una base vacía, ejecuta `npm run migrate`. Si ya instalaste T02 con los
-scripts oficiales, consulta el procedimiento de adopción antes de migrar.
-Después puedes inicializar el administrador con `npm run bootstrap:admin` según
-la guía y arrancar con `npm start`. [Guía de instalación B12](docs/tasks/backend/B12.md)
+Para inicializar un proyecto Supabase nuevo, ejecuta `npm run migrate` y crea
+su primer administrador con `npm run bootstrap:admin` según la guía B03.
+`npm start` arranca solo la API. [Guía de instalación B12](docs/tasks/backend/B12.md)
 
 `GET /health` comprueba Express y `GET /health/db` comprueba PostgreSQL.
 Para probar la API, consulta [B03](docs/tasks/backend/B03.md) y
@@ -54,5 +50,6 @@ Para probar la API, consulta [B03](docs/tasks/backend/B03.md) y
 ## Pruebas
 
 Ejecuta `npm test` desde `backend/`. Para las pruebas HTTP contra PostgreSQL real
-y las de migraciones, configura `INTEGRATION_DATABASE_URL` y ejecuta
+y las de migraciones, configura `INTEGRATION_DATABASE_URL` con una base aislada
+para pruebas y ejecuta
 `npm run test:integration`. [Suite de integración B11](docs/tasks/backend/B11.md)

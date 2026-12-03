@@ -12,7 +12,7 @@ export function createAuthUsers(pool) {
     async findByEmail(email) {
       const result = await pool.query(
         `SELECT ${userProfileColumns}, u.password_hash, u.password_version,
-           b.time_zone AS business_time_zone ${activeUsers} AND lower(u.email) = lower($1)`,
+           b.name AS business_name, b.time_zone AS business_time_zone ${activeUsers} AND lower(u.email) = lower($1)`,
         [email]
       );
       return result.rows[0];
@@ -21,7 +21,7 @@ export function createAuthUsers(pool) {
     async findById(id) {
       const result = await pool.query(
         `SELECT ${userProfileColumns}, u.password_version,
-           b.time_zone AS business_time_zone ${activeUsers} AND u.id = $1`,
+           b.name AS business_name, b.time_zone AS business_time_zone ${activeUsers} AND u.id = $1`,
         [id]
       );
       return result.rows[0];

@@ -50,20 +50,6 @@ final categoriesPageProvider =
   },
 );
 
-/// Category detail (`GET /businesses/{business_id}/inventory/categories/{id}`).
-final categoryDetailProvider = FutureProvider.family<Category,
-    ({String businessId, String categoryId})>(
-  (ref, params) async {
-    return runWithSessionGuard(
-      ref,
-      () => ref.watch(categoriesRepositoryProvider).getCategory(
-            params.businessId,
-            params.categoryId,
-          ),
-    );
-  },
-);
-
 /// Categories list for dropdown selectors (e.g. product filters & forms in F06).
 final categorySelectorListProvider =
     FutureProvider.family<List<Category>, String>(

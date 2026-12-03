@@ -10,14 +10,16 @@ import 'package:inventario_comercial/features/admin/application/admin_providers.
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
 import 'package:inventario_comercial/features/categories/application/categories_providers.dart';
 
-/// Categories list, detail, and CRUD (`ADMIN` write, `EMPLOYEE` read-only).
+/// Lists categories and opens their products. Administrators can manage them.
 class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({
     super.key,
     required this.currentUser,
+    required this.onOpenCategory,
   });
 
   final User currentUser;
+  final ValueChanged<Category> onOpenCategory;
 
   @override
   ConsumerState<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -54,16 +56,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     if (saved == true) {
       _refreshCategories();
     }
-  }
-
-  Future<void> _openDetailDialog(Category category) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _CategoryDetailDialog(
-        businessId: _businessId,
-        categoryId: category.id,
-      ),
-    );
   }
 
   Future<void> _confirmAndDelete(Category category) async {
@@ -135,12 +127,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           : null,
       body: Column(
         children: [
-          AppPageHeader(
-            title: 'Categorías',
-            subtitle: _canWrite
-                ? 'Organiza tu catálogo de inventario por familia o departamento.'
-                : 'Categorías disponibles en tu empresa.',
-          ),
           if (_actionError != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -207,6 +193,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           final category = page.items[index];
                           return Card(
                             child: ListTile(
+                              key: Key('open_category_${category.id}'),
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.lg,
                                 vertical: AppSpacing.xs,
@@ -220,19 +207,13 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                               title: Text(
                                 category.name,
                                 style: theme.textTheme.titleMedium,
-                              ),
-                              subtitle: Text(
-                                'ID: ${category.id}',
-                                style: AppTextStyles.mono(
-                                  theme.textTheme.bodySmall,
-                                ),
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              onTap: () => _openDetailDialog(category),
+                              onTap: () => widget.onOpenCategory(category),
                               trailing: _canWrite
-                                  ? Wrap(
-                                      spacing: 4,
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
                                         IconButton(
                                           key: Key('edit_category_${category.id}'),
@@ -251,6 +232,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                                           onPressed: () =>
                                               _confirmAndDelete(category),
                                         ),
+                                        const Icon(Icons.chevron_right, color: AppColors.textMuted),
                                       ],
                                     )
                                   : const Icon(
@@ -429,55 +411,6 @@ class _CategoryFormDialogState extends ConsumerState<_CategoryFormDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(isEdit ? 'Guardar' : 'Crear'),
-        ),
-      ],
-    );
-  }
-}
-
-class _CategoryDetailDialog extends ConsumerWidget {
-  const _CategoryDetailDialog({
-    required this.businessId,
-    required this.categoryId,
-  });
-
-  final String businessId;
-  final String categoryId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailAsync = ref.watch(
-      categoryDetailProvider((businessId: businessId, categoryId: categoryId)),
-    );
-
-    return AlertDialog(
-      title: const Text('Detalle de categoría'),
-      content: detailAsync.when(
-        loading: () => const SizedBox(
-          height: 80,
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        error: (error, _) => Text(
-          error is ApiException
-              ? error.userMessage
-              : 'No se pudo cargar el detalle.',
-        ),
-        data: (category) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Nombre: ${category.name}'),
-            const SizedBox(height: 8),
-            SelectableText('ID: ${category.id}'),
-            const SizedBox(height: 4),
-            SelectableText('Empresa: ${category.businessId}'),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cerrar'),
         ),
       ],
     );

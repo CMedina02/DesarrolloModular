@@ -305,9 +305,13 @@ void main() {
     );
 
     testWidgets(
-      'EMPLOYEE consulta listado/detalle sin controles de escritura y aislado a su empresa',
+      'EMPLOYEE abre el catálogo filtrado desde una categoría de su empresa',
       (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         final requestedPaths = <String>[];
+        final productFilters = <String?>[];
 
         final client = MockClient((request) async {
           requestedPaths.add(request.url.path);
@@ -341,6 +345,7 @@ void main() {
             return http.Response(
               jsonEncode({
                 'items': [
+                  if (request.url.queryParameters['limit'] != '100')
                   {
                     'id': cat2Id,
                     'business_id': bizB,
@@ -356,15 +361,31 @@ void main() {
               headers: {'content-type': 'application/json'},
             );
           }
-          if (request.url.path ==
-              '/api/v1/businesses/$bizB/inventory/categories/$cat2Id') {
+          if (request.url.path == '/api/v1/businesses/$bizB/inventory/products') {
+            final categoryId = request.url.queryParameters['category_id'];
+            productFilters.add(categoryId);
             return http.Response(
               jsonEncode({
-                'id': cat2Id,
-                'business_id': bizB,
-                'name': 'Ferretería Beta',
-                'created_at': '2026-11-20T18:00:00Z',
-                'updated_at': '2026-11-20T18:00:00Z',
+                'items': [
+                  if (categoryId == cat2Id)
+                    {
+                      'id': '77777777-7777-4777-8777-777777777777',
+                      'business_id': bizB,
+                      'category_id': cat2Id,
+                      'sku': 'MRT-001',
+                      'name': 'Martillo de Ferretería Beta',
+                      'unit': 'PZA',
+                      'cost_price': '10.00',
+                      'sale_price': '20.00',
+                      'min_stock': '0.000',
+                      'stock_quantity': '4.000',
+                      'is_active': true,
+                      'created_at': '2026-11-20T18:00:00Z',
+                      'updated_at': '2026-11-20T18:00:00Z',
+                    },
+                ],
+                'limit': 25,
+                'offset': 0,
               }),
               200,
               headers: {'content-type': 'application/json'},
@@ -382,12 +403,23 @@ void main() {
         expect(find.byKey(const Key('edit_category_$cat2Id')), findsNothing);
         expect(find.byKey(const Key('delete_category_$cat2Id')), findsNothing);
 
-        // Open detail
-        await tester.tap(find.text('Ferretería Beta'));
+        expect(find.text('ID: $cat2Id'), findsNothing);
+        await tester.tap(find.byKey(const Key('open_category_$cat2Id')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Detalle de categoría'), findsOneWidget);
-        expect(find.text('Nombre: Ferretería Beta'), findsOneWidget);
+        final title = tester.widget<Text>(find.byKey(const Key('shell_section_title')));
+        expect(title.data, 'Catálogo');
+        expect(productFilters.last, cat2Id);
+        final filter = find.byKey(const Key('products_category_filter'));
+        final dropdown = tester.widget<DropdownButtonFormField<String?>>(filter);
+        expect(dropdown.initialValue, cat2Id);
+        expect(find.text('Martillo de Ferretería Beta'), findsOneWidget);
+        expect(requestedPaths, isNot(contains('/api/v1/businesses/$bizB/inventory/categories/$cat2Id')));
+        await tester.tap(filter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Todas').last);
+        await tester.pumpAndSettle();
+        expect(productFilters.last, isNull);
         expect(
           requestedPaths.every((p) => !p.contains(bizA)),
           isTrue,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
+import 'package:inventario_comercial/core/models/category.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/user.dart';
@@ -20,9 +21,11 @@ class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({
     super.key,
     required this.currentUser,
+    this.initialCategory,
   });
 
   final User currentUser;
+  final Category? initialCategory;
 
   @override
   ConsumerState<ProductsScreen> createState() => _ProductsScreenState();
@@ -31,7 +34,7 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   static const int _pageSize = 25;
 
-  String? _selectedCategoryId;
+  Category? _selectedCategory;
   bool? _selectedIsActive;
   bool _lowStockOnly = false;
   int _offset = 0;
@@ -44,10 +47,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         businessId: _businessId,
         limit: _pageSize,
         offset: _offset,
-        categoryId: _selectedCategoryId,
+        categoryId: _selectedCategory?.id,
         isActive: _canWrite ? _selectedIsActive : true,
         lowStock: _lowStockOnly,
       );
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+  }
 
   void _refreshCatalog({String? productId}) {
     ref.invalidate(productsPageProvider(_currentQuery));
@@ -117,8 +126,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final pageAsync = ref.watch(productsPageProvider(_currentQuery));
-    final categoriesAsync =
-        ref.watch(categorySelectorListProvider(_businessId));
+    final loadedCategories = ref.watch(categorySelectorListProvider(_businessId)).value ?? const <Category>[];
+    final selectedCategory = _selectedCategory;
+    final categories = [
+      ...loadedCategories,
+      if (selectedCategory != null && !loadedCategories.any((category) => category.id == selectedCategory.id))
+        selectedCategory,
+    ];
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -166,39 +180,36 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   children: [
                     SizedBox(
                       width: dropdownWidth,
-                      child: categoriesAsync.when(
-                        loading: () => const SizedBox.shrink(),
-                        error: (_, _) => const SizedBox.shrink(),
-                        data: (categories) => DropdownButtonFormField<String?>(
-                          key: const Key('products_category_filter'),
-                          initialValue: _selectedCategoryId,
-                          isExpanded: true,
-                          isDense: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Categoría',
+                      child: DropdownButtonFormField<String?>(
+                        key: const Key('products_category_filter'),
+                        initialValue: selectedCategory?.id,
+                        isExpanded: true,
+                        isDense: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Categoría',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Todas'),
                           ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Todas'),
-                            ),
-                            ...categories.map(
-                              (c) => DropdownMenuItem<String?>(
-                                value: c.id,
-                                child: Text(
-                                  c.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                          ...categories.map(
+                            (c) => DropdownMenuItem<String?>(
+                              value: c.id,
+                              child: Text(
+                                c.name,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                          ],
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedCategoryId = value;
-                              _offset = 0;
-                            });
-                          },
-                        ),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          final category = value == null ? null : categories.firstWhere((item) => item.id == value);
+                          setState(() {
+                            _selectedCategory = category;
+                            _offset = 0;
+                          });
+                        },
                       ),
                     ),
                     if (_canWrite)

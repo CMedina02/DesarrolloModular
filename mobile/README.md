@@ -16,7 +16,7 @@ lib/
     auth/                            # Login, /auth/me, token seguro (900 s), AuthGate
     shell/                           # Navegación por rol (PLATFORM_ADMIN, ADMIN, EMPLOYEE)
     admin/                           # Empresas, usuarios y activación de módulos (Core)
-    categories/                      # Listado paginado, detalle y CRUD de categorías
+    categories/                      # Listado paginado, acceso al catálogo y CRUD de categorías
     products/                        # Catálogo, esqueleto de carga, filtros y CRUD
     movements/                       # Entradas, salidas, ajustes e historial (ADMIN)
     sales/                           # Nueva venta POS (F13) e historial/detalle (F14)
@@ -71,6 +71,11 @@ En **Empleados → Editar empleado → Accesos**, el administrador puede habilit
 cuenta. Los módulos de la empresa también deben estar activos. El servidor
 aplica el cambio al guardar y el menú de una sesión abierta se actualiza en la
 siguiente comprobación del perfil, cada 30 segundos mientras la app esté activa.
+
+En la lista de empleados puedes revisar sus accesos y usar el menú de cada fila
+para editar la cuenta o restablecer su contraseña. En **Categorías**, tocar una
+fila abre **Catálogo** con esa categoría seleccionada. Usa **Todas** para quitar
+el filtro.
 
 ### Clientes nativos
 

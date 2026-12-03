@@ -122,7 +122,9 @@ test("B18 · Búsqueda completa, zona horaria y cambios de contraseña", { timeo
     await update("America/Invalida", platform, 400);
     assert.equal((await update("America/Tijuana", platform, 200)).data.time_zone, "America/Tijuana");
     const currentProfile = (token) => api.call("GET", "/api/v1/auth/me", { token });
-    assert.equal((await currentProfile(a.ADMIN.token)).data.business_time_zone, "America/Tijuana");
+    const { data: profile } = await currentProfile(a.ADMIN.token);
+    assert.equal(profile.business_time_zone, "America/Tijuana");
+    assert.equal(profile.business_name, "Comercio mejoras-a");
     assert.equal((await currentProfile(b.ADMIN.token)).data.business_time_zone, "America/Merida");
   });
 

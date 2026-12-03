@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
+import 'package:inventario_comercial/core/models/category.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/user.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
@@ -41,6 +42,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
   static const int _maxMobileDirectItems = 3;
 
   AppDestinationId? _selectedDestination;
+  Category? _catalogCategory;
   Timer? _accessRefreshTimer;
 
   @override
@@ -83,6 +85,22 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         id == AppDestinationId.history;
   }
 
+  void _selectDestination(AppDestinationId id) {
+    setState(() {
+      if (id == AppDestinationId.products && _selectedDestination != id) {
+        _catalogCategory = null;
+      }
+      _selectedDestination = id;
+    });
+  }
+
+  void _openCategory(Category category) {
+    setState(() {
+      _catalogCategory = category;
+      _selectedDestination = AppDestinationId.products;
+    });
+  }
+
   Widget _buildBody(AppDestination current) {
     switch (current.id) {
       case AppDestinationId.businesses:
@@ -103,7 +121,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         }
         return _InventoryModuleGate(
           businessId: businessId,
-          child: CategoriesScreen(currentUser: widget.user),
+          child: CategoriesScreen(currentUser: widget.user, onOpenCategory: _openCategory),
         );
       case AppDestinationId.products:
         final businessId = widget.user.businessId;
@@ -114,7 +132,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         }
         return _InventoryModuleGate(
           businessId: businessId,
-          child: ProductsScreen(currentUser: widget.user),
+          child: ProductsScreen(currentUser: widget.user, initialCategory: _catalogCategory),
         );
       case AppDestinationId.newSale:
         final businessId = widget.user.businessId;
@@ -228,7 +246,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
     );
 
     if (chosenDestination != null && mounted) {
-      setState(() => _selectedDestination = chosenDestination);
+      _selectDestination(chosenDestination);
     }
   }
 
@@ -241,7 +259,6 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
     final selectedIndex = destinations.indexWhere((item) => item.id == _selectedDestination);
     final safeIndex = selectedIndex < 0 ? 0 : selectedIndex;
     final current = destinations[safeIndex];
-    final sectionTitle = sectionTitleForRole(widget.user.role);
 
     final businessId = widget.user.businessId;
     final inventoryStatusAsync = businessId != null
@@ -257,10 +274,18 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         final useRail = width >= 720 && !useDesktopSidebar && destinations.length > 1;
         final isNarrow = width < 720;
 
+        final businessName = widget.user.businessName;
         final appBar = AppBar(
-          title: Text(
-            sectionTitle,
-            overflow: TextOverflow.ellipsis,
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!useDesktopSidebar && businessName != null)
+                Text(businessName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium),
+              Text(current.label, key: const Key('shell_section_title'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
           ),
           actions: [
             if (!isNarrow &&
@@ -286,16 +311,6 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                 ),
                 orElse: () => const SizedBox.shrink(),
               ),
-            if (!isNarrow)
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.xs),
-                child: Center(
-                  child: AppStatusBadge(
-                    label: widget.user.role.apiValue,
-                    tone: AppStatusTone.neutral,
-                  ),
-                ),
-              ),
             IconButton(
               key: const Key('shell_logout_button'),
               tooltip: 'Cerrar sesión',
@@ -314,7 +329,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                 user: widget.user,
                 destinations: destinations,
                 selectedIndex: safeIndex,
-                onSelected: (index) => setState(() => _selectedDestination = destinations[index].id),
+                onSelected: (index) => _selectDestination(destinations[index].id),
               ),
               Expanded(child: body),
             ],
@@ -334,7 +349,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                           selectedIndex: safeIndex,
                           labelType: NavigationRailLabelType.all,
                           onDestinationSelected: (index) {
-                            setState(() => _selectedDestination = destinations[index].id);
+                            _selectDestination(destinations[index].id);
                           },
                           leading: const Padding(
                             padding: EdgeInsets.symmetric(
@@ -350,7 +365,7 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
                                 (d) => NavigationRailDestination(
                                   icon: Icon(d.icon),
                                   selectedIcon: Icon(d.selectedIcon),
-                                  label: Text(d.label),
+                                  label: Text(d.label, key: Key('shell_nav_${d.id.name}')),
                                 ),
                               )
                               .toList(growable: false),
@@ -391,11 +406,12 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
         child: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (index) {
-            setState(() => _selectedDestination = destinations[index].id);
+            _selectDestination(destinations[index].id);
           },
           destinations: destinations
               .map(
                 (d) => NavigationDestination(
+                  key: Key('shell_nav_${d.id.name}'),
                   icon: Icon(d.icon),
                   selectedIcon: Icon(d.selectedIcon),
                   label: d.label,
@@ -420,12 +436,13 @@ class _RoleHomeShellState extends ConsumerState<RoleHomeShell> {
           if (index == _maxMobileDirectItems) {
             _openMobileOverflowMenu(destinations, safeIndex);
           } else {
-            setState(() => _selectedDestination = destinations[index].id);
+            _selectDestination(destinations[index].id);
           }
         },
         destinations: [
           ...primary.map(
             (d) => NavigationDestination(
+              key: Key('shell_nav_${d.id.name}'),
               icon: Icon(d.icon),
               selectedIcon: Icon(d.selectedIcon),
               label: d.label,
@@ -491,7 +508,7 @@ class _DesktopSidebar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        user.name,
+                        user.businessName ?? 'DesarrolloModular',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -501,7 +518,13 @@ class _DesktopSidebar extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        user.role.apiValue,
+                        user.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.slateOnDark, fontSize: 12),
+                      ),
+                      Text(
+                        user.role.label,
                         style: const TextStyle(
                           color: AppColors.slateMutedOnDark,
                           fontSize: 11,
@@ -542,6 +565,7 @@ class _DesktopSidebar extends StatelessWidget {
                   ),
                   for (final (index, destination) in entry.value)
                     _SidebarNavItem(
+                      key: Key('shell_nav_${destination.id.name}'),
                       destination: destination,
                       selected: index == selectedIndex,
                       onTap: () => onSelected(index),
@@ -560,6 +584,7 @@ class _DesktopSidebar extends StatelessWidget {
                 children: [
                   for (final (index, destination) in accountItems)
                     _SidebarNavItem(
+                      key: Key('shell_nav_${destination.id.name}'),
                       destination: destination,
                       selected: index == selectedIndex,
                       onTap: () => onSelected(index),
@@ -576,6 +601,7 @@ class _DesktopSidebar extends StatelessWidget {
 
 class _SidebarNavItem extends StatefulWidget {
   const _SidebarNavItem({
+    super.key,
     required this.destination,
     required this.selected,
     required this.onTap,
@@ -841,7 +867,7 @@ class _ProfileView extends ConsumerWidget {
                             ),
                             const SizedBox(height: 2),
                             AppStatusBadge(
-                              label: user.role.apiValue,
+                              label: user.role.label,
                               tone: AppStatusTone.info,
                             ),
                           ],
@@ -854,10 +880,9 @@ class _ProfileView extends ConsumerWidget {
                   const SizedBox(height: AppSpacing.lg),
                   _InfoRow(label: 'Nombre', value: user.name),
                   _InfoRow(label: 'Correo', value: user.email),
-                  _InfoRow(label: 'Rol', value: user.role.apiValue),
                   _InfoRow(
-                    label: 'Empresa (business_id)',
-                    value: user.businessId ?? 'Instalación global (null)',
+                    label: 'Empresa',
+                    value: user.businessName ?? (user.businessId == null ? 'Administración de plataforma' : 'Empresa asignada'),
                   ),
                   if (user.role == UserRole.employee && user.employeeAccess.isEmpty)
                     const Text('Tu cuenta aún no tiene accesos a Inventario ni Ventas. Consulta con tu administrador.'),

@@ -25,6 +25,7 @@ http.Response _loginSuccessResponse({
       'user': {
         'id': '44444444-4444-4444-8444-444444444444',
         'business_id': businessId,
+        if (businessId != null) 'business_name': 'Comercio Demo',
         'name': 'Demo $role',
         'email': '${role.toLowerCase()}@demo.local',
         'role': role,
@@ -179,7 +180,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Administración de empresa'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Catálogo');
     });
 
     testWidgets('PLATFORM_ADMIN llega a administración de instalación', (
@@ -199,7 +200,7 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Administración de instalación'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Empresas');
       expect(find.text('Empresas'), findsWidgets);
       expect(find.text('Usuarios'), findsOneWidget);
       expect(find.text('Módulos'), findsOneWidget);
@@ -226,7 +227,7 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Operación de inventario'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Catálogo');
       expect(find.text('Catálogo'), findsWidgets);
       expect(find.text('Categorías'), findsOneWidget);
       expect(find.text('Movimientos'), findsOneWidget);
@@ -255,13 +256,13 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Administración de empresa'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Catálogo');
 
       await tester.tap(find.byKey(const Key('shell_logout_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Iniciar sesión'), findsOneWidget);
-      expect(find.text('Administración de empresa'), findsNothing);
+      expect(find.byKey(const Key('shell_section_title')), findsNothing);
 
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       expect(navigator.canPop(), isFalse);
@@ -270,7 +271,7 @@ void main() {
 
       expect(popped, isFalse);
       expect(find.text('Iniciar sesión'), findsOneWidget);
-      expect(find.text('Administración de empresa'), findsNothing);
+      expect(find.byKey(const Key('shell_section_title')), findsNothing);
     });
   });
 
@@ -305,9 +306,11 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      expect(find.text('Administración de empresa'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Catálogo');
       expect(find.text('INVENTARIO'), findsOneWidget);
       expect(find.text('EMPRESA'), findsOneWidget);
+      expect(find.text('Comercio Demo'), findsOneWidget);
+      expect(find.text('Administrador de empresa'), findsOneWidget);
       expect(find.text('Catálogo'), findsWidgets);
       expect(find.text('Empleados'), findsOneWidget);
 

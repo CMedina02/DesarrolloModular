@@ -13,6 +13,7 @@ class User {
     required this.createdAt,
     required this.updatedAt,
     this.businessTimeZone,
+    this.businessName,
     this.employeeAccess = EmployeeAccess.all,
   });
 
@@ -25,6 +26,7 @@ class User {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? businessTimeZone;
+  final String? businessName;
   final Set<EmployeeAccess> employeeAccess;
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -39,6 +41,7 @@ class User {
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       businessTimeZone: json['business_time_zone'] as String?,
+      businessName: json['business_name'] as String?,
       employeeAccess: access == null
           ? EmployeeAccess.all
           : Set.unmodifiable(EmployeeAccess.values.where((value) => access.contains(value.apiValue))),

@@ -461,7 +461,7 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Operación de inventario'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('shell_section_title'))).data, 'Catálogo');
       expect(find.text('Agua 600ml'), findsOneWidget);
       expect(find.byKey(const Key('create_product_fab')), findsNothing);
       expect(find.text('Historial'), findsNothing);

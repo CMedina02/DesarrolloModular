@@ -241,108 +241,110 @@ class _UsersListBody extends ConsumerWidget {
             );
           }
 
-          return Column(
-            children: [
-              AppPageHeader(
-                title: actorRole == UserRole.admin ? 'Empleados' : 'Usuarios',
-                subtitle: actorRole == UserRole.admin
-                    ? 'Administra las cuentas EMPLOYEE de tu empresa.'
-                    : 'Administra cuentas ADMIN y EMPLOYEE de la empresa seleccionada.',
-              ),
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                    AppSpacing.lg,
-                    88,
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              88,
+            ),
+            itemCount: page.items.length,
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) {
+              final user = page.items[index];
+              return Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.xs,
                   ),
-                  itemCount: page.items.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final user = page.items[index];
-                    return Card(
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.xs,
+                  leading: AppBrandMark(
+                    size: 38,
+                    icon: user.isActive
+                        ? Icons.person_outline
+                        : Icons.person_off_outlined,
+                    backgroundColor: user.isActive
+                        ? AppColors.primaryContainer
+                        : AppColors.surfaceSubtle,
+                    foregroundColor: user.isActive
+                        ? AppColors.primaryDark
+                        : AppColors.textMuted,
+                  ),
+                  title: Text(
+                    user.name,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.email,
+                          style: theme.textTheme.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        leading: AppBrandMark(
-                          size: 38,
-                          icon: user.isActive
-                              ? Icons.person_outline
-                              : Icons.person_off_outlined,
-                          backgroundColor: user.isActive
-                              ? AppColors.primaryContainer
-                              : AppColors.surfaceSubtle,
-                          foregroundColor: user.isActive
-                              ? AppColors.primaryDark
-                              : AppColors.textMuted,
-                        ),
-                        title: Text(
-                          user.name,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.email,
-                                style: theme.textTheme.bodySmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: AppSpacing.xs,
-                                runSpacing: AppSpacing.xs,
-                                children: [
-                                  AppStatusBadge(
-                                    label: user.role.apiValue,
-                                    tone: AppStatusTone.info,
-                                  ),
-                                  AppStatusBadge(
-                                    label: user.isActive ? 'Activo' : 'Inactivo',
-                                    tone: user.isActive
-                                        ? AppStatusTone.success
-                                        : AppStatusTone.neutral,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
                           children: [
-                            if (user.role == UserRole.employee)
-                              IconButton(
-                                tooltip: 'Restablecer contraseña',
-                                icon: const Icon(Icons.key_outlined),
-                                onPressed: () => _resetPassword(context, ref, user),
-                              ),
-                            IconButton(
-                              tooltip: 'Editar cuenta',
-                              icon: const Icon(Icons.edit_outlined),
-                              onPressed: () => onEdit(user),
+                            if (actorRole == UserRole.platformAdmin)
+                              AppStatusBadge(label: user.role.label, tone: AppStatusTone.info),
+                            AppStatusBadge(
+                              label: user.isActive ? 'Activo' : 'Inactivo',
+                              tone: user.isActive
+                                  ? AppStatusTone.success
+                                  : AppStatusTone.neutral,
                             ),
+                            if (user.role == UserRole.employee) ...[
+                              if (user.employeeAccess.isEmpty)
+                                const AppStatusBadge(label: 'Sin accesos', tone: AppStatusTone.neutral),
+                              for (final access in EmployeeAccess.values)
+                                if (user.employeeAccess.contains(access))
+                                  AppStatusBadge(label: access.shortLabel, tone: AppStatusTone.info),
+                            ],
                           ],
                         ),
+                      ],
+                    ),
+                  ),
+                  trailing: PopupMenuButton<_UserAction>(
+                    key: Key('user_actions_${user.id}'),
+                    tooltip: 'Acciones de ${user.name}',
+                    onSelected: (action) {
+                      switch (action) {
+                        case _UserAction.edit:
+                          onEdit(user);
+                        case _UserAction.resetPassword:
+                          _resetPassword(context, ref, user);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: _UserAction.edit,
+                        child: Text(actorRole == UserRole.admin ? 'Editar empleado' : 'Editar cuenta'),
                       ),
-                    );
-                  },
+                      if (user.role == UserRole.employee)
+                        const PopupMenuItem(
+                          value: _UserAction.resetPassword,
+                          child: Text('Restablecer contraseña'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              );
+            },
           );
         },
       ),
     );
   }
 }
+
+enum _UserAction { edit, resetPassword }
 
 class _UserFormDialog extends ConsumerStatefulWidget {
   const _UserFormDialog({
@@ -473,7 +475,19 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
         : (isEdit ? 'Editar empleado' : 'Nuevo empleado');
 
     return AlertDialog(
-      title: Text(title),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(_isActive ? 'Cuenta activa' : 'Cuenta inactiva'),
+            value: _isActive,
+            onChanged: _submitting ? null : (value) => setState(() => _isActive = value),
+          ),
+        ],
+      ),
       content: SingleChildScrollView(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -483,6 +497,8 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text('Datos de la cuenta', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 12),
                 if (_errorMessage != null) ...[
                   Text(
                     _errorMessage!,
@@ -576,16 +592,8 @@ class _UserFormDialogState extends ConsumerState<_UserFormDialog> {
                     },
                   ),
                 ],
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Cuenta activa'),
-                  value: _isActive,
-                  onChanged: _submitting
-                      ? null
-                      : (value) => setState(() => _isActive = value),
-                ),
                 if (_selectedRole == UserRole.employee) ...[
+                  const SizedBox(height: 12),
                   const Divider(),
                   Text('Accesos', style: theme.textTheme.titleSmall),
                   for (final access in EmployeeAccess.values)

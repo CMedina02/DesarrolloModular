@@ -138,6 +138,7 @@ class AuthController extends Notifier<AuthState> {
       if (!ref.mounted || !identical(session, state)) return;
       final user = session.user!;
       if (user.updatedAt != updated.updatedAt || user.role != updated.role ||
+          user.businessName != updated.businessName ||
           user.businessTimeZone != updated.businessTimeZone ||
           !setEquals(user.employeeAccess, updated.employeeAccess)) {
         state = AuthState.authenticated(user: updated, expiresAt: session.expiresAt!);

@@ -209,15 +209,3 @@ List<AppDestination> destinationsForRole(
       ];
   }
 }
-
-/// Returns the section title matching the authenticated user's role.
-String sectionTitleForRole(UserRole role) {
-  switch (role) {
-    case UserRole.platformAdmin:
-      return 'Administración de instalación';
-    case UserRole.admin:
-      return 'Administración de empresa';
-    case UserRole.employee:
-      return 'Operación de inventario';
-  }
-}

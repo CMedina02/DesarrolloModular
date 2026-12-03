@@ -196,7 +196,9 @@ void main() {
 
         await tester.tap(find.text('Usuarios'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Editar cuenta'));
+        await tester.tap(find.byKey(Key('user_actions_${companyUser['id']}')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Editar cuenta'));
         await tester.pumpAndSettle();
         final roleField = find.byKey(const Key('user_role_field'));
         expect(roleField, findsOneWidget);
@@ -339,9 +341,20 @@ void main() {
 
         expect(find.text('Empleado Dos'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Editar cuenta').first);
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpAndSettle();
+        final employeeRow = find.widgetWithText(ListTile, 'Empleado Uno');
+        expect(find.descendant(of: employeeRow, matching: find.text('Ventas')), findsOneWidget);
+        await tester.tap(find.byKey(Key('user_actions_${users.first['id']}')));
+        await tester.pumpAndSettle();
+        expect(find.text('Restablecer contraseña'), findsOneWidget);
+        await tester.tap(find.text('Editar empleado'));
         await tester.pumpAndSettle();
         expect(find.text('Editar empleado'), findsOneWidget);
+        expect(find.text('Datos de la cuenta'), findsOneWidget);
+        expect(find.text('Cuenta activa'), findsOneWidget);
         expect(find.byKey(const Key('user_role_field')), findsNothing);
         expect(find.byKey(const Key('user_password_field')), findsNothing);
         await tester.enterText(find.byKey(const Key('user_name_field')), 'Operación Uno');
@@ -351,11 +364,15 @@ void main() {
           await tester.tap(checkbox);
           await tester.pumpAndSettle();
         }
+        expect(find.byKey(const Key('user_save_button')).hitTestable(), findsOneWidget);
         await tester.tap(find.byKey(const Key('user_save_button')));
         await tester.pumpAndSettle();
         expect(find.text('Operación Uno'), findsOneWidget);
         expect(users.first['role'], 'EMPLOYEE');
         expect(users.first['employee_access'], ['confirm_sales']);
+        final updatedRow = find.widgetWithText(ListTile, 'Operación Uno');
+        expect(find.descendant(of: updatedRow, matching: find.text('Inventario')), findsNothing);
+        expect(find.descendant(of: updatedRow, matching: find.text('Ventas')), findsOneWidget);
       },
     );
 

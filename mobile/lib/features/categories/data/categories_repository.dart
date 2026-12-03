@@ -20,13 +20,6 @@ class CategoriesRepository {
     return PaginatedList.fromJson(json, Category.fromJson);
   }
 
-  Future<Category> getCategory(String businessId, String categoryId) async {
-    final json = await _apiClient.getJson(
-      '/businesses/$businessId/inventory/categories/$categoryId',
-    );
-    return Category.fromJson(json);
-  }
-
   Future<Category> createCategory(String businessId, String name) async {
     final json = await _apiClient.postJson(
       '/businesses/$businessId/inventory/categories',

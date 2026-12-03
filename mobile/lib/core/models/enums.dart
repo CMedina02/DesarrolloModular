@@ -1,11 +1,12 @@
 /// Contract enums aligned with `docs/api/openapi.yaml`.
 enum UserRole {
-  platformAdmin('PLATFORM_ADMIN'),
-  admin('ADMIN'),
-  employee('EMPLOYEE');
+  platformAdmin('PLATFORM_ADMIN', 'Administrador de plataforma'),
+  admin('ADMIN', 'Administrador de empresa'),
+  employee('EMPLOYEE', 'Empleado');
 
-  const UserRole(this.apiValue);
+  const UserRole(this.apiValue, this.label);
   final String apiValue;
+  final String label;
 
   static UserRole fromApi(String value) {
     return UserRole.values.firstWhere(
@@ -16,13 +17,14 @@ enum UserRole {
 }
 
 enum EmployeeAccess {
-  viewInventory('view_inventory', 'Consultar inventario'),
-  registerMovements('register_movements', 'Registrar movimientos'),
-  confirmSales('confirm_sales', 'Realizar ventas');
+  viewInventory('view_inventory', 'Consultar inventario', 'Inventario'),
+  registerMovements('register_movements', 'Registrar movimientos', 'Movimientos'),
+  confirmSales('confirm_sales', 'Realizar ventas', 'Ventas');
 
-  const EmployeeAccess(this.apiValue, this.label);
+  const EmployeeAccess(this.apiValue, this.label, this.shortLabel);
   final String apiValue;
   final String label;
+  final String shortLabel;
 
   static const all = {viewInventory, registerMovements, confirmSales};
 }

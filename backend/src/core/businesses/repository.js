@@ -1,4 +1,4 @@
-const businessColumns = "id, name, is_active, created_at, updated_at";
+const businessColumns = "id, name, is_active, created_at, updated_at, time_zone";
 
 export function createBusinesses(pool) {
   return {
@@ -18,21 +18,21 @@ export function createBusinesses(pool) {
       return result.rows[0];
     },
 
-    async create(client, { name, isActive = true }) {
+    async create(client, { name, isActive = true, timeZone = "America/Merida" }) {
       const result = await client.query(
-        `INSERT INTO businesses (name, is_active) VALUES ($1, $2)
+        `INSERT INTO businesses (name, is_active, time_zone) VALUES ($1, $2, $3)
          RETURNING ${businessColumns}`,
-        [name, isActive]
+        [name, isActive, timeZone]
       );
       return result.rows[0];
     },
 
-    async update(client, id, { name, isActive }) {
+    async update(client, id, { name, isActive, timeZone }) {
       const result = await client.query(
         `UPDATE businesses SET name = COALESCE($2, name),
-           is_active = COALESCE($3, is_active), updated_at = now()
+           is_active = COALESCE($3, is_active), time_zone = COALESCE($4, time_zone), updated_at = now()
          WHERE id = $1 RETURNING ${businessColumns}`,
-        [id, name, isActive]
+        [id, name, isActive, timeZone]
       );
       return result.rows[0];
     },

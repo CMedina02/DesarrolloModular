@@ -8,6 +8,7 @@ import 'package:inventario_comercial/core/network/api_exception.dart';
 import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
+import 'package:inventario_comercial/features/auth/presentation/password_dialog.dart';
 
 /// User management screen for `PLATFORM_ADMIN` (ADMIN + EMPLOYEE) and `ADMIN`
 /// (EMPLOYEE only within their own business).
@@ -187,6 +188,23 @@ class _UsersListBody extends ConsumerWidget {
   final VoidCallback onCreate;
   final ValueChanged<User> onEdit;
 
+  Future<void> _resetPassword(BuildContext context, WidgetRef ref, User user) async {
+    final repository = ref.read(adminRepositoryProvider);
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PasswordDialog(
+        title: 'Restablecer contraseña de ${user.name}',
+        onSave: (_, next) => repository.resetEmployeePassword(businessId, user.id, next),
+      ),
+    );
+    if (changed == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Contraseña restablecida.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final usersAsync = ref.watch(businessUsersProvider(businessId));
@@ -296,10 +314,21 @@ class _UsersListBody extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        trailing: IconButton(
-                          tooltip: 'Editar cuenta',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => onEdit(user),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (user.role == UserRole.employee)
+                              IconButton(
+                                tooltip: 'Restablecer contraseña',
+                                icon: const Icon(Icons.key_outlined),
+                                onPressed: () => _resetPassword(context, ref, user),
+                              ),
+                            IconButton(
+                              tooltip: 'Editar cuenta',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => onEdit(user),
+                            ),
+                          ],
                         ),
                       ),
                     );

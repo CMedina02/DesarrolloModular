@@ -9,13 +9,16 @@ class Business {
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
+    this.timeZone = defaultTimeZone,
   });
 
+  static const defaultTimeZone = 'America/Merida';
   final String id;
   final String name;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String timeZone;
 
   factory Business.fromJson(Map<String, dynamic> json) {
     return Business(
@@ -24,6 +27,7 @@ class Business {
       isActive: json['is_active'] as bool,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
+      timeZone: json['time_zone'] as String? ?? defaultTimeZone,
     );
   }
 }
@@ -33,14 +37,17 @@ class BusinessCreateRequest {
   const BusinessCreateRequest({
     required this.name,
     this.isActive,
+    this.timeZone,
   });
 
   final String name;
   final bool? isActive;
+  final String? timeZone;
 
   Map<String, dynamic> toJson() => {
         'name': name,
         if (isActive != null) 'is_active': isActive,
+        if (timeZone != null) 'time_zone': timeZone,
       };
 }
 
@@ -49,14 +56,17 @@ class BusinessUpdateRequest {
   const BusinessUpdateRequest({
     this.name,
     this.isActive,
+    this.timeZone,
   });
 
   final String? name;
   final bool? isActive;
+  final String? timeZone;
 
   Map<String, dynamic> toJson() => {
         if (name != null) 'name': name,
         if (isActive != null) 'is_active': isActive,
+        if (timeZone != null) 'time_zone': timeZone,
       };
 }
 

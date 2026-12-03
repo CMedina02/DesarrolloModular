@@ -2,7 +2,7 @@ import { normalizeEmail } from "../auth/input.js";
 import { isValidPassword, minimumNewPasswordLength } from "../auth/password.js";
 import { normalizeName } from "../validation.js";
 
-const businessFields = ["name", "is_active"];
+const businessFields = ["name", "is_active", "time_zone"];
 const userFields = ["name", "email", "role", "is_active"];
 const userCreateFields = [...userFields, "password"];
 
@@ -20,14 +20,26 @@ export function businessInput(body, creating) {
     return null;
   }
 
-  const { name: rawName, is_active: isActive } = body;
+  const { name: rawName, is_active: isActive, time_zone: rawTimeZone } = body;
   const name = normalizeName(rawName, 160);
+  const timeZone = normalizeTimeZone(rawTimeZone);
   if (((creating || rawName !== undefined) && !name) ||
-      (isActive !== undefined && typeof isActive !== "boolean")) {
+      (isActive !== undefined && typeof isActive !== "boolean") ||
+      (rawTimeZone !== undefined && !timeZone)) {
     return null;
   }
 
-  return { name, isActive };
+  return { name, isActive, ...(timeZone && { timeZone }) };
+}
+
+function normalizeTimeZone(raw) {
+  const value = normalizeName(raw, 100);
+  if (!value || (!/^UTC$/i.test(value) && !/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)+$/.test(value))) return null;
+  try {
+    return new Intl.DateTimeFormat("es-MX", { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
 }
 
 export function userInput(body, creating) {

@@ -2,7 +2,7 @@
 
 ## Aplicación y módulos
 
-DesarrolloModular es un monolito modular. Un proceso Node.js con Express expone la API REST. El Core ofrece autenticación, usuarios, empresas, roles, configuración, activación de módulos y acceso compartido a PostgreSQL mediante `pg`. Inventario define sus propias reglas de categorías, productos, existencias y movimientos. Las reglas del catálogo y del stock se mantienen dentro de Inventario.
+DesarrolloModular es un monolito modular. Un proceso Node.js con Express expone la API REST. El Core ofrece autenticación, usuarios, empresas, roles, configuración, activación de módulos y acceso compartido a PostgreSQL mediante `pg`. Inventario define las reglas de categorías, productos, existencias y movimientos. Ventas confirma las operaciones de caja y registra los descuentos de existencias con Inventario dentro de la misma transacción.
 
 Flutter consume el [contrato OpenAPI](api/openapi.yaml) mediante HTTP y JSON. En producción la conexión usa HTTPS. Express recibe y valida la solicitud, aplica la autorización, ejecuta la operación y devuelve la respuesta. El backend es el único componente de la aplicación que accede a PostgreSQL.
 
@@ -26,9 +26,11 @@ Las rutas de empresa comparten un control de ámbito. Para usuarios de empresa, 
 
 Las contraseñas llegan por HTTPS y se almacenan como hashes. Los perfiles omiten el hash. B03 incorpora la inicialización segura del primer administrador y define la política de contraseñas y vigencia del JWT. El despliegue usa una cuenta PostgreSQL con los permisos necesarios para su función y consultas parametrizadas.
 
+Cada cuenta puede cambiar su contraseña verificando la actual. Los administradores pueden restablecer la clave de empleados dentro de su ámbito. Ambos cambios incrementan la versión de la contraseña y revocan los JWT anteriores de la cuenta.
+
 ## Activación y desactivación
 
-Los módulos se distribuyen dentro de la aplicación. El Core registra Inventario con la clave `inventory` y guarda su habilitación por empresa. Su estado inicial es deshabilitado. Express comprueba ese estado al entrar a las rutas de Inventario y Flutter puede consultarlo para decidir qué funciones mostrar. Desactivar Inventario conserva el catálogo, el stock y el historial. [Registro de módulos y migración de B06](tasks/backend/B06.md).
+Los módulos se distribuyen dentro de la aplicación. El Core registra Inventario (`inventory`) y Ventas (`sales`) con habilitación independiente por empresa. Ambos se crean deshabilitados. Express comprueba el estado en las rutas de cada módulo y exige ambos en la confirmación de ventas. Desactivarlos conserva los datos y el historial. [Registro de módulos](tasks/backend/B06.md) · [Reglas de Ventas](tasks/backend/B13.md)
 
 ## Catálogo, stock e historial
 
@@ -38,6 +40,8 @@ La operación de stock bloquea el producto con `SELECT ... FOR UPDATE` dentro de
 
 PostgreSQL usa `NUMERIC(12,2)` para precios y `NUMERIC(14,3)` para cantidades. La API intercambia ambos como cadenas decimales para conservar precisión. Piezas y cajas admiten cantidades enteras. Kilogramos, metros y litros admiten hasta tres decimales.
 
+La API pagina las búsquedas de catálogo por nombre o SKU dentro de la empresa. El historial de Ventas conserva los instantes en UTC. Flutter muestra la hora del negocio y traduce los días seleccionados a límites UTC según la zona IANA de la empresa.
+
 ## Separación del código
 
-Las rutas delimitan la interfaz HTTP. La lógica de negocio y el acceso a datos se separan cuando tienen responsabilidades distintas, como en la autorización y los movimientos transaccionales. El proceso de Express, el pool de PostgreSQL y el Core se comparten dentro de la instalación. La implementación inicial se limita a los flujos de Core e Inventario acordados para el MVP.
+Las rutas delimitan la interfaz HTTP. La lógica de negocio y el acceso a datos se separan cuando tienen responsabilidades distintas, como en la autorización y los movimientos transaccionales. El proceso de Express, el pool de PostgreSQL y el Core se comparten dentro de la instalación.

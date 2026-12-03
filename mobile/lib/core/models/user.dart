@@ -12,6 +12,7 @@ class User {
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
+    this.businessTimeZone,
   });
 
   final String id;
@@ -22,6 +23,7 @@ class User {
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? businessTimeZone;
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
@@ -33,6 +35,7 @@ class User {
       isActive: json['is_active'] as bool,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
+      businessTimeZone: json['business_time_zone'] as String?,
     );
   }
 }

@@ -13,15 +13,16 @@ export function createRequireSession({ users, tokens }) {
     response.set("Cache-Control", "no-store");
     const authorization = request.get("authorization") ?? "";
     const token = /^Bearer +([A-Za-z0-9_.-]+)$/i.exec(authorization)?.[1];
-    const id = token ? await tokens.verify(token) : null;
-    const user = id ? await users.findById(id) : null;
+    const claims = token ? await tokens.verify(token) : null;
+    const user = claims ? await users.findById(claims.id) : null;
 
-    if (!user) {
+    if (!user || (user.password_version ?? 0) !== claims.passwordVersion) {
       response.set("WWW-Authenticate", "Bearer");
       return unauthorized(response);
     }
 
-    request.authUser = user;
+    const { password_version: _passwordVersion, ...profile } = user;
+    request.authUser = profile;
     return next();
   };
 }

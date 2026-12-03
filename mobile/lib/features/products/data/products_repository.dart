@@ -15,6 +15,7 @@ class ProductsRepository {
     String? categoryId,
     bool? isActive,
     bool lowStock = false,
+    String? search,
   }) async {
     final json = await _apiClient.getJson(
       '/businesses/$businessId/inventory/products',
@@ -25,6 +26,7 @@ class ProductsRepository {
           'category_id': categoryId,
         'is_active': ?isActive,
         if (lowStock) 'low_stock': true,
+        if (search != null && search.isNotEmpty) 'search': search,
       },
     );
     return PaginatedList.fromJson(json, Product.fromJson);

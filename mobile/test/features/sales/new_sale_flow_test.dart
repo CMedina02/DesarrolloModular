@@ -111,6 +111,7 @@ void main() {
       Map<String, dynamic>? sentBody;
       var checkoutCalls = 0;
       var catalogReads = 0;
+      final catalogSearches = <String>[];
 
       final client = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') {
@@ -146,10 +147,12 @@ void main() {
         }
         if (request.url.path.endsWith('/products')) {
           if (request.url.queryParameters['limit'] != '100') catalogReads++;
+          final search = request.url.queryParameters['search'];
+          if (search != null) catalogSearches.add(search);
           return http.Response(
             jsonEncode({
               'items': [
-                _productJson(
+                if (search == 'TOR-001') _productJson(
                   id: _prod1Id,
                   sku: 'TOR-001',
                   name: 'Tornillo Caja',
@@ -157,7 +160,7 @@ void main() {
                   salePrice: checkoutCalls == 0 ? '99.00' : '110.00',
                   stockQuantity: checkoutCalls == 0 ? '10.000' : '8.000',
                 ),
-                _productJson(
+                if (search != 'TOR-001') _productJson(
                   id: _prod2Id,
                   sku: 'PIN-001',
                   name: 'Pintura Blanca',
@@ -227,12 +230,15 @@ void main() {
       await tester.tap(find.text('Nueva venta'));
       await tester.pumpAndSettle();
 
-      // Search by SKU
+      // The initial page omits the product returned by the API search.
+      expect(find.text('Tornillo Caja'), findsNothing);
       await tester.enterText(
         find.byKey(const Key('sale_search_field')),
         'TOR-001',
       );
+      await tester.pump(const Duration(milliseconds: 260));
       await tester.pumpAndSettle();
+      expect(catalogSearches, contains('TOR-001'));
       expect(find.text('Tornillo Caja'), findsOneWidget);
       expect(find.text('Pintura Blanca'), findsNothing);
 
@@ -243,6 +249,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('sale_total_amount')), findsOneWidget);
+      expect(find.text('\$198.00'), findsWidgets);
+
+      await tester.enterText(find.byKey(const Key('sale_search_field')), 'PIN-001');
+      await tester.pump(const Duration(milliseconds: 260));
+      await tester.pumpAndSettle();
+      expect(catalogSearches, contains('PIN-001'));
+      expect(find.text('Pintura Blanca'), findsOneWidget);
       expect(find.text('\$198.00'), findsWidgets);
 
       // Enter cash $200.00 -> change $2.00
@@ -329,6 +342,20 @@ void main() {
               'limit': 100,
               'offset': 0,
             }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path.endsWith('/products/$_prod1Id')) {
+          return http.Response(
+            jsonEncode(_productJson(
+              id: _prod1Id,
+              sku: 'TOR-001',
+              name: 'Tornillo Caja',
+              unit: 'PZA',
+              salePrice: '99.00',
+              stockQuantity: '0.000',
+            )),
             200,
             headers: {'content-type': 'application/json'},
           );

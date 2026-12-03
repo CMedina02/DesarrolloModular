@@ -36,7 +36,7 @@ test("JWT valida su firma, el destinatario, el vencimiento y el UUID del usuario
   const subject = "d08e83a7-04a2-4213-a451-f870431fbd30";
   const goodToken = await tokens.issue(subject);
 
-  assert.equal(await tokens.verify(goodToken), subject);
+  assert.deepEqual(await tokens.verify(goodToken), { id: subject, passwordVersion: 0 });
   assert.equal(await createAccessTokens(Buffer.alloc(32, 20)).verify(goodToken), null);
   assert.equal(await tokens.verify(await tokens.issue("no-es-un-uuid")), null);
 

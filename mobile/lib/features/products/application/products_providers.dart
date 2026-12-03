@@ -19,6 +19,7 @@ class ProductsPageQuery {
     this.categoryId,
     this.isActive,
     this.lowStock = false,
+    this.search,
   });
 
   final String businessId;
@@ -27,6 +28,7 @@ class ProductsPageQuery {
   final String? categoryId;
   final bool? isActive;
   final bool lowStock;
+  final String? search;
 
   @override
   bool operator ==(Object other) =>
@@ -38,15 +40,15 @@ class ProductsPageQuery {
           offset == other.offset &&
           categoryId == other.categoryId &&
           isActive == other.isActive &&
-          lowStock == other.lowStock;
+          lowStock == other.lowStock && search == other.search;
 
   @override
   int get hashCode =>
-      Object.hash(businessId, limit, offset, categoryId, isActive, lowStock);
+      Object.hash(businessId, limit, offset, categoryId, isActive, lowStock, search);
 }
 
 final productsPageProvider =
-    FutureProvider.family<PaginatedList<Product>, ProductsPageQuery>(
+    FutureProvider.autoDispose.family<PaginatedList<Product>, ProductsPageQuery>(
   (ref, query) async {
     return runWithSessionGuard(
       ref,
@@ -57,6 +59,7 @@ final productsPageProvider =
             categoryId: query.categoryId,
             isActive: query.isActive,
             lowStock: query.lowStock,
+            search: query.search,
           ),
     );
   },

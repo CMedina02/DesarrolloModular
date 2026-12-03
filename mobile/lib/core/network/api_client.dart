@@ -160,6 +160,10 @@ class ApiClient {
     return decoded;
   }
 
+  Future<void> patchNoContent(String path, {required Map<String, dynamic> body}) async {
+    await _send(method: 'PATCH', uri: buildApiUri(path), body: body, authenticated: true);
+  }
+
   /// Sends a `DELETE` request expecting `204 No Content` (no JSON body).
   Future<void> deleteNoContent(
     String path, {

@@ -1,5 +1,5 @@
 import express from "express";
-import { hashPassword } from "../auth/password.js";
+import { hashPassword, isValidPassword, minimumNewPasswordLength } from "../auth/password.js";
 import { requireRoles } from "../auth/session.js";
 import { notFound, sendError } from "../http/errors.js";
 import { jsonBody } from "../http/json.js";
@@ -129,6 +129,22 @@ export function createBusinessRouter({ businesses, businessUsers, requireSession
     return respondToWrite(response, 200, () =>
       authorizedWrite(request.authUser, (client) =>
         businessUsers.update(client, request.businessId, userId, platformAdmin, input)
+      )
+    );
+  });
+
+  router.patch("/:businessId/users/:userId/password", companyAccess, jsonBody, async (request, response) => {
+    const { userId } = request.params;
+    const { new_password: password, ...unexpected } = request.body ?? {};
+    if (!isUuid(userId) || !isValidPassword(password, minimumNewPasswordLength) ||
+        Object.keys(unexpected).length > 0) {
+      return sendError(response, 400, "VALIDATION_ERROR", "Revisa el usuario y usa una contraseña de 8 a 256 caracteres.");
+    }
+
+    const passwordHash = await hashPassword(password);
+    return respondToWrite(response, 204, () =>
+      authorizedWrite(request.authUser, (client) =>
+        businessUsers.resetEmployeePassword(client, request.businessId, userId, passwordHash)
       )
     );
   });

@@ -12,7 +12,7 @@ o B06, sigue el procedimiento de adopción.
 [Guía de instalación B12](../../docs/tasks/backend/B12.md)
 
 El comando aplica `001_schema.sql` y las migraciones versionadas, incluidas
-`004_business_modules.sql` y `005_sales.sql`. Los scripts de demostración y pruebas se ejecutan
+`004_business_modules.sql`, `005_sales.sql` y `006_business_timezone_and_password_version.sql`. Los scripts de demostración y pruebas se ejecutan
 de forma independiente sobre una base de desarrollo. Desde la raíz del repositorio,
 con `psql` y la base de desarrollo seleccionada, puedes ejecutar:
 
@@ -27,8 +27,8 @@ aunque la base carezca de datos demo.
 
 ## Tablas
 
-- `businesses`: negocios y estado.
-- `users`: cuentas, correo globalmente único, hash de contraseña y rol. `PLATFORM_ADMIN` no pertenece a un negocio.
+- `businesses`: negocios, estado y zona horaria IANA.
+- `users`: cuentas, correo globalmente único, hash de contraseña, versión de credenciales y rol. `PLATFORM_ADMIN` no pertenece a un negocio.
 - `categories`: categorías únicas por negocio.
 - `products`: catálogo, SKU único por negocio, unidad, precios y existencia.
 - `stock_movements`: auditoría de entradas, salidas y ajustes.

@@ -80,6 +80,12 @@ class AdminRepository {
     return User.fromJson(json);
   }
 
+  Future<void> resetEmployeePassword(String businessId, String userId, String newPassword) {
+    return _apiClient.patchNoContent('/businesses/$businessId/users/$userId/password', body: {
+      'new_password': newPassword,
+    });
+  }
+
   Future<List<BusinessModule>> listModules(String businessId) async {
     final rawList = await _apiClient.getJsonList(
       '/businesses/$businessId/modules',

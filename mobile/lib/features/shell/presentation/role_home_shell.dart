@@ -10,6 +10,7 @@ import 'package:inventario_comercial/features/admin/presentation/businesses_scre
 import 'package:inventario_comercial/features/admin/presentation/modules_screen.dart';
 import 'package:inventario_comercial/features/admin/presentation/users_screen.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
+import 'package:inventario_comercial/features/auth/presentation/password_dialog.dart';
 import 'package:inventario_comercial/features/categories/presentation/categories_screen.dart';
 import 'package:inventario_comercial/features/movements/presentation/movements_history_screen.dart';
 import 'package:inventario_comercial/features/movements/presentation/movements_screen.dart';
@@ -766,14 +767,14 @@ class _SalesModuleGate extends ConsumerWidget {
   }
 }
 
-class _ProfileView extends StatelessWidget {
+class _ProfileView extends ConsumerWidget {
   const _ProfileView({required this.user, required this.onSignOut});
 
   final User user;
   final VoidCallback onSignOut;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     return Center(
@@ -825,6 +826,28 @@ class _ProfileView extends StatelessWidget {
                     value: user.businessId ?? 'Instalación global (null)',
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final auth = ref.read(authRepositoryProvider);
+                      final changed = await showDialog<bool>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => PasswordDialog(
+                          title: 'Cambiar mi contraseña',
+                          requiresCurrentPassword: true,
+                          onSave: auth.changePassword,
+                        ),
+                      );
+                      if (changed != true || !context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Contraseña actualizada. Inicia sesión de nuevo.')),
+                      );
+                      await ref.read(authControllerProvider.notifier).logout();
+                    },
+                    icon: const Icon(Icons.key_outlined),
+                    label: const Text('Cambiar mi contraseña'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   FilledButton.tonalIcon(
                     key: const Key('profile_logout_button'),
                     onPressed: onSignOut,

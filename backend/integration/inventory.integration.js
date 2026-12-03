@@ -81,6 +81,82 @@ async function checkBalance(api, company, product, expected, movementCount) {
   return history.items;
 }
 
+test("B18 · Búsqueda completa, zona horaria y cambios de contraseña", { timeout: 90_000 }, async (t) => {
+  const api = await startIntegration(t, process.env.INTEGRATION_DATABASE_URL);
+  const platform = (await api.login(api.email)).access_token;
+  const a = await provisionCompany(api, platform, "mejoras-a");
+  const b = await provisionCompany(api, platform, "mejoras-b");
+
+  await t.test("la búsqueda encuentra productos fuera de la primera página sin mezclar empresas ni visibilidad", async () => {
+    await api.pool.query(
+      `INSERT INTO products (id, business_id, category_id, sku, name, unit)
+       SELECT ('10000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+          $1, $2, 'SKU-' || n, 'Producto ' || n, 'PZA'
+       FROM generate_series(1, 101) n`, [a.id, a.categoryId]
+    );
+    await newProduct(api, b, "SKU-101");
+    const productsPath = a.inventory + "/products";
+    const token = a.EMPLOYEE.token;
+    const { data: firstPage } = await api.call("GET", `${productsPath}?limit=100`, { token });
+    assert.equal(firstPage.items.length, 100);
+    assert(!firstPage.items.some(({ sku }) => sku === "SKU-101"));
+    for (const search of ["sku-101", " producto 101 "]) {
+      const { data } = await api.call("GET", `${productsPath}?search=${encodeURIComponent(search)}`, { token });
+      assert.deepEqual(data.items.map(({ sku, business_id }) => [sku, business_id]), [["SKU-101", a.id]]);
+    }
+    const { data: literal } = await api.call("GET", `${productsPath}?search=%25`, { token });
+    assert.deepEqual(literal.items, []);
+    const { data: page } = await api.call("GET", `${productsPath}?search=sku&limit=2&offset=2`, { token });
+    assert.deepEqual(page.items.map(({ sku }) => sku), ["SKU-3", "SKU-4"]);
+    await api.pool.query("UPDATE products SET is_active = false WHERE business_id = $1 AND sku = 'SKU-101'", [a.id]);
+    const { data: hidden } = await api.call("GET", `${productsPath}?search=sku-101`, { token });
+    assert.deepEqual(hidden.items, []);
+    await api.call("GET", `${productsPath}?search=a&search=b`, { token, status: 400 });
+  });
+
+  await t.test("la zona horaria pertenece a la empresa y se entrega en el perfil", async () => {
+    const update = (timeZone, token, status) => api.call("PATCH", a.path, {
+      token, body: { time_zone: timeZone }, status,
+    });
+    await update("America/Tijuana", a.ADMIN.token, 403);
+    await update("America/Invalida", platform, 400);
+    assert.equal((await update("America/Tijuana", platform, 200)).data.time_zone, "America/Tijuana");
+    const currentProfile = (token) => api.call("GET", "/api/v1/auth/me", { token });
+    assert.equal((await currentProfile(a.ADMIN.token)).data.business_time_zone, "America/Tijuana");
+    assert.equal((await currentProfile(b.ADMIN.token)).data.business_time_zone, "America/Merida");
+  });
+
+  await t.test("cambiar o restablecer una contraseña revoca su JWT y respeta roles y empresa", async () => {
+    const own = "/api/v1/auth/me/password";
+    const email = "employee-mejoras-a@example.invalid";
+    const login = (password, status = 200) => api.call("POST", "/api/v1/auth/login", {
+      body: { email, password }, status,
+    });
+    const change = (current, status) => api.call("PATCH", own, {
+      token: a.EMPLOYEE.token, body: { current_password: current, new_password: "NuevaClave123" }, status,
+    });
+    assert.equal((await change("Incorrecta", 400)).data.error.code, "INCORRECT_PASSWORD");
+    await change(api.password, 204);
+    await api.call("GET", "/api/v1/auth/me", { token: a.EMPLOYEE.token, status: 401 });
+    await login(api.password, 401);
+    const { data: session } = await login("NuevaClave123");
+    assert(!Object.hasOwn(session.user, "password_version"));
+    assert(!Object.hasOwn(session.user, "password_hash"));
+
+    const reset = (company, id, token, status) => api.call("PATCH", `${company.path}/users/${id}/password`, {
+      token, body: { new_password: "Restablecida456" }, status,
+    });
+    await reset(a, a.EMPLOYEE.id, session.access_token, 403);
+    await reset(a, a.EMPLOYEE.id, b.ADMIN.token, 404);
+    await reset(a, b.EMPLOYEE.id, a.ADMIN.token, 404);
+    await reset(a, a.ADMIN.id, a.ADMIN.token, 404);
+    await reset(a, a.EMPLOYEE.id, a.ADMIN.token, 204);
+    await api.call("GET", "/api/v1/auth/me", { token: session.access_token, status: 401 });
+    await login("NuevaClave123", 401);
+    assert.equal((await login("Restablecida456")).data.user.id, a.EMPLOYEE.id);
+  });
+});
+
 test("B11 · Integración de Inventario con PostgreSQL", { timeout: 90_000 }, async (t) => {
   const url = process.env.INTEGRATION_DATABASE_URL;
   assert(url, "Configura INTEGRATION_DATABASE_URL con una base PostgreSQL de pruebas. Consulta docs/tasks/backend/B11.md.");

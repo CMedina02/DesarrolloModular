@@ -56,6 +56,16 @@ Para los flujos con roles, configura el perfil según la [guía B17](../docs/tas
 Crea cuentas de prueba para `PLATFORM_ADMIN`, `ADMIN` y `EMPLOYEE`, y activa
 Inventario para la empresa de prueba.
 
+En **Nueva venta**, el buscador consulta el catálogo completo por nombre o SKU
+y el carrito conserva las partidas al buscar o cambiar de página. En **Ventas**,
+el filtro **Hasta** incluye el día seleccionado y el historial usa la zona
+horaria configurada en **Empresas** por el administrador de plataforma. La zona
+inicial es `America/Merida`.
+
+Cada usuario puede cambiar su contraseña en **Perfil**. Los administradores
+pueden restablecer las de empleados desde **Empleados** o **Usuarios**, según
+su rol. El cambio invalida las sesiones anteriores de la cuenta.
+
 ### Clientes nativos
 
 Selecciona el dispositivo con `flutter devices`. El emulador Android usa

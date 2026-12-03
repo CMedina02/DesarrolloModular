@@ -36,5 +36,14 @@ export function createBusinessUsers(pool) {
       );
       return result.rows[0];
     },
+
+    async resetEmployeePassword(client, businessId, userId, passwordHash) {
+      const result = await client.query(
+        `UPDATE users SET password_hash = $3, password_version = password_version + 1, updated_at = now()
+         WHERE business_id = $1 AND id = $2 AND role = 'EMPLOYEE'`,
+        [businessId, userId, passwordHash]
+      );
+      return result.rowCount === 1;
+    },
   };
 }

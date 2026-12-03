@@ -10,9 +10,9 @@ export function createAccessTokens(secret) {
   return {
     expiresIn: lifetime,
 
-    issue(userId) {
+    issue(userId, passwordVersion = 0) {
       const now = Math.floor(Date.now() / 1000);
-      return new SignJWT()
+      return new SignJWT({ pv: passwordVersion })
         .setProtectedHeader({ alg: algorithm, typ: "JWT" })
         .setIssuer(issuer)
         .setAudience(audience)
@@ -32,7 +32,10 @@ export function createAccessTokens(secret) {
           requiredClaims: ["exp", "iat", "sub"],
           maxTokenAge: lifetime,
         });
-        return isUuid(payload.sub) ? payload.sub : null;
+        const passwordVersion = payload.pv ?? 0;
+        return isUuid(payload.sub) && Number.isSafeInteger(passwordVersion) && passwordVersion >= 0
+          ? { id: payload.sub, passwordVersion }
+          : null;
       } catch (error) {
         if (error instanceof errors.JOSEError) {
           return null;

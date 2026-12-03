@@ -14,7 +14,7 @@ const initial = new URL("../database/001_schema.sql", import.meta.url);
 const modules = new URL("../database/migrations/004_business_modules.sql", import.meta.url);
 const checks = new URL("../database/003_pruebas.sql", import.meta.url);
 const demo = new URL("../database/002_datos_demo.sql", import.meta.url);
-const versions = ["001_schema", "004_business_modules", "005_sales"];
+const versions = ["001_schema", "004_business_modules", "005_sales", "006_business_timezone_and_password_version"];
 
 function runCli(url, ...args) {
   return run(process.execPath, [cli, ...args], {
@@ -87,6 +87,7 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
       { name: "001_schema", adopted: true },
       { name: "004_business_modules", adopted: true },
       { name: "005_sales", adopted: false },
+      { name: versions[3], adopted: false },
     ]);
     const { rows } = await pool.query("SELECT * FROM business_modules");
     assert.deepEqual(rows, [{ business_id: business.id, module_key: "inventory", enabled: true }]);
@@ -110,7 +111,7 @@ test("B12 · Migraciones reproducibles con PostgreSQL", { timeout: 90_000 }, asy
     const previousCatalog = await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id");
 
     const { changes } = await migrate(pool);
-    assert.deepEqual(changes, [{ name: "005_sales", adopted: false }]);
+    assert.deepEqual(changes, [{ name: "005_sales", adopted: false }, { name: versions[3], adopted: false }]);
     assert.deepEqual((await history(pool)).slice(0, 2), previousHistory);
     assert.deepEqual((await pool.query("SELECT id, sku, stock_quantity FROM products ORDER BY id")).rows, previousCatalog.rows);
   });

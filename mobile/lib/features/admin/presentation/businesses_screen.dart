@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/models/business.dart';
+import 'package:inventario_comercial/core/models/business_time.dart';
 import 'package:inventario_comercial/core/network/api_exception.dart';
 import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
@@ -213,6 +214,7 @@ class _BusinessFormDialog extends ConsumerStatefulWidget {
 class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
+  late final TextEditingController _timeZoneController;
   late bool _isActive;
   bool _submitting = false;
   String? _errorMessage;
@@ -221,12 +223,14 @@ class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.existing?.name ?? '');
+    _timeZoneController = TextEditingController(text: widget.existing?.timeZone ?? Business.defaultTimeZone);
     _isActive = widget.existing?.isActive ?? true;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _timeZoneController.dispose();
     super.dispose();
   }
 
@@ -241,11 +245,13 @@ class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
 
     try {
       final repo = ref.read(adminRepositoryProvider);
+      final timeZone = _timeZoneController.text.trim();
       if (widget.existing == null) {
         final created = await repo.createBusiness(
           BusinessCreateRequest(
             name: _nameController.text.trim(),
             isActive: _isActive,
+            timeZone: timeZone == Business.defaultTimeZone ? null : timeZone,
           ),
         );
         ref.read(selectedBusinessIdProvider.notifier).select(created.id);
@@ -255,6 +261,7 @@ class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
           BusinessUpdateRequest(
             name: _nameController.text.trim(),
             isActive: _isActive,
+            timeZone: timeZone == widget.existing!.timeZone ? null : timeZone,
           ),
         );
       }
@@ -293,6 +300,7 @@ class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
 
     return AlertDialog(
       title: Text(isEdit ? 'Editar empresa' : 'Nueva empresa'),
+      scrollable: true,
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: Form(
@@ -326,6 +334,19 @@ class _BusinessFormDialogState extends ConsumerState<_BusinessFormDialog> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _timeZoneController,
+                enabled: !_submitting,
+                decoration: const InputDecoration(
+                  labelText: 'Zona horaria del negocio',
+                  hintText: 'America/Merida',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => isBusinessTimeZone(value?.trim() ?? '')
+                    ? null
+                    : 'Ingresa una zona válida, como America/Merida.',
               ),
               const SizedBox(height: 12),
               SwitchListTile(

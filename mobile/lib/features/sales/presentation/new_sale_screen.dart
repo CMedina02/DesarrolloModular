@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
 import 'package:inventario_comercial/core/config/app_config_provider.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
+import 'package:inventario_comercial/core/models/paginated_list.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/sale.dart';
 import 'package:inventario_comercial/core/models/user.dart';
@@ -22,10 +25,7 @@ import 'package:inventario_comercial/features/sales/data/pending_sale_storage.da
 /// (`~390px`) show the catalog with a sticky bottom cart bar that opens a modal
 /// bottom sheet for quantities, payment method, and confirmation.
 class NewSaleScreen extends ConsumerStatefulWidget {
-  const NewSaleScreen({
-    super.key,
-    required this.currentUser,
-  });
+  const NewSaleScreen({super.key, required this.currentUser});
 
   final User currentUser;
 
@@ -40,7 +40,35 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
   /// Map of `productId -> quantity in integer thousandths (millis)`.
   final Map<String, BigInt> _cartMillis = <String, BigInt>{};
 
+  final Map<String, Product> _cartProducts = {};
+  static const _pageSize = 25;
   String _searchQuery = '';
+  int _catalogOffset = 0;
+  Timer? _searchTimer;
+
+  ProductsPageQuery get _catalogQuery => ProductsPageQuery(
+    businessId: _businessId,
+    limit: _pageSize,
+    offset: _catalogOffset,
+    isActive: true,
+    search: _searchQuery,
+  );
+
+  void _applySearch(String text) {
+    _searchTimer?.cancel();
+    final query = text.trim();
+    if (query == _searchQuery) return;
+    void update() => setState(() {
+      _searchQuery = query;
+      _catalogOffset = 0;
+    });
+    if (query.isEmpty) {
+      update();
+    } else {
+      _searchTimer = Timer(const Duration(milliseconds: 250), update);
+    }
+  }
+
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   bool _submitting = false;
   String? _errorMessage;
@@ -93,6 +121,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _searchController.dispose();
     _receivedController.dispose();
     super.dispose();
@@ -117,6 +146,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     setState(() {
       _confirmedSale = null;
       _errorMessage = null;
+      _cartProducts[product.id] = product;
       if (current == BigInt.zero) {
         _cartMillis[product.id] = next <= stockMillis ? next : stockMillis;
       } else if (next <= stockMillis) {
@@ -137,7 +167,8 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       _errorMessage = null;
       if (next <= BigInt.zero) {
         _cartMillis.remove(product.id);
-      } else if (next <= stockMillis) {
+        _cartProducts.remove(product.id);
+      } else if (deltaMillis < BigInt.zero || next <= stockMillis) {
         _cartMillis[product.id] = next;
       }
     });
@@ -228,19 +259,19 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     if (_submitting || _pendingSale != null) return;
     setState(() {
       _cartMillis.clear();
+      _cartProducts.clear();
       _errorMessage = null;
     });
   }
 
-  List<({Product product, BigInt qtyMillis, BigInt lineCents})> _resolveLines(
-    Map<String, Product> productById,
-  ) {
-    final lines =
-        <({Product product, BigInt qtyMillis, BigInt lineCents})>[];
+  List<({Product product, BigInt qtyMillis, BigInt lineCents})>
+  _resolveLines() {
+    final lines = <({Product product, BigInt qtyMillis, BigInt lineCents})>[];
     for (final entry in _cartMillis.entries) {
-      final product = productById[entry.key];
+      final product = _cartProducts[entry.key];
       if (product == null) continue;
-      final priceCents = SaleMath.tryParseCents(product.salePrice) ?? BigInt.zero;
+      final priceCents =
+          SaleMath.tryParseCents(product.salePrice) ?? BigInt.zero;
       final lineCents = SaleMath.lineTotalCents(
         unitPriceCents: priceCents,
         quantityMillis: entry.value,
@@ -264,20 +295,20 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     return sum;
   }
 
-  Future<void> _confirmSale(
-    Map<String, Product> productById, {
+  Future<void> _confirmSale({
     VoidCallback? onSheetUpdate,
     VoidCallback? onConfirmedCloseSheet,
   }) async {
     if (_submitting || _pendingSale != null) return;
-    final lines = _resolveLines(productById);
-    if (lines.isEmpty) return;
+    final lines = _resolveLines();
+    if (lines.isEmpty || lines.length != _cartMillis.length) return;
 
     final totalCents = _totalCents(lines);
     String? receivedFormatted;
     if (_paymentMethod == PaymentMethod.cash) {
-      final receivedCents =
-          SaleMath.tryParseFlexibleAmountCents(_receivedController.text);
+      final receivedCents = SaleMath.tryParseFlexibleAmountCents(
+        _receivedController.text,
+      );
       if (receivedCents == null || receivedCents < totalCents) {
         setState(() {
           _errorMessage =
@@ -340,21 +371,25 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     VoidCallback? onConfirmedCloseSheet,
   }) async {
     try {
-      final sale = await ref.read(salesRepositoryProvider).confirmSale(
-        _businessId,
-        idempotencyKey: pending.key,
-        request: pending.request,
-      );
+      final sale = await ref
+          .read(salesRepositoryProvider)
+          .confirmSale(
+            _businessId,
+            idempotencyKey: pending.key,
+            request: pending.request,
+          );
       if (!mounted) return;
       ref.invalidate(activeProductsSelectorProvider(_businessId));
       ref.invalidate(productsPageProvider);
       ref.invalidate(movementsHistoryProvider);
       ref.invalidate(salesHistoryProvider);
       for (final item in sale.items) {
-        ref.invalidate(productDetailProvider((
-          businessId: _businessId,
-          productId: item.productId,
-        )));
+        ref.invalidate(
+          productDetailProvider((
+            businessId: _businessId,
+            productId: item.productId,
+          )),
+        );
       }
       await _pendingStorage.clear();
       if (!mounted) return;
@@ -362,6 +397,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
         _submitting = false;
         _confirmedSale = sale;
         _cartMillis.clear();
+        _cartProducts.clear();
         _receivedController.clear();
         _pendingSale = null;
       });
@@ -373,7 +409,8 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
           _pendingSale = pending;
           _submitting = false;
         });
-        await ref.read(authControllerProvider.notifier)
+        await ref
+            .read(authControllerProvider.notifier)
             .handleSessionExpired(message: error.userMessage);
         return;
       }
@@ -384,7 +421,9 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       final rejected = switch (error.statusCode) {
         400 || 404 || 413 || 415 => true,
         409 => const {
-          'INSUFFICIENT_STOCK', 'SALE_TOTAL_CHANGED', 'PRODUCT_INACTIVE',
+          'INSUFFICIENT_STOCK',
+          'SALE_TOTAL_CHANGED',
+          'PRODUCT_INACTIVE',
         }.contains(error.code),
         _ => false,
       };
@@ -396,7 +435,14 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
           return;
         }
         if (!mounted) return;
-        if (error.isConflict) ref.invalidate(activeProductsSelectorProvider(_businessId));
+        if (error.isConflict) {
+          ref.invalidate(productsPageProvider);
+          ref.invalidate(activeProductsSelectorProvider(_businessId));
+        }
+        if (error.isConflict || _cartProducts.length < _cartMillis.length) {
+          await _refreshCartProducts();
+          if (!mounted) return;
+        }
         setState(() {
           _pendingSale = null;
           _submitting = false;
@@ -461,7 +507,25 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     );
   }
 
-  Future<void> _openMobileCartSheet(Map<String, Product> productById) async {
+  Future<void> _refreshCartProducts() async {
+    final repository = ref.read(productsRepositoryProvider);
+    final results = await Future.wait(
+      _cartMillis.keys.map((id) async {
+        try {
+          return await repository.getProduct(_businessId, id);
+        } catch (_) {
+          // A failed lookup should not erase an existing cart line.
+          return null;
+        }
+      }),
+    );
+    if (!mounted) return;
+    for (final product in results.nonNulls) {
+      _cartProducts[product.id] = product;
+    }
+  }
+
+  Future<void> _openMobileCartSheet() async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -473,11 +537,14 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
             void refresh() {
               if (context.mounted) setSheetState(() {});
             }
+
             void close() {
-              if (sheetContext.mounted && ModalRoute.of(sheetContext)?.isCurrent == true) {
+              if (sheetContext.mounted &&
+                  ModalRoute.of(sheetContext)?.isCurrent == true) {
                 Navigator.of(sheetContext).pop();
               }
             }
+
             return ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: SafeArea(
@@ -486,19 +553,12 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                         onSheetUpdate: refresh,
                         onConfirmedCloseSheet: close,
                       )
-                    : Consumer(builder: (context, ref, _) {
-                        final catalog = ref.watch(activeProductsSelectorProvider(_businessId));
-                        final current = catalog.asData?.value;
-                        return _buildCartPanel(
-                          context: context,
-                          productById: current == null
-                              ? productById
-                              : {for (final item in current) item.id: item},
-                          isMobileSheet: true,
-                          onRefreshUi: refresh,
-                          onCloseSheet: close,
-                        );
-                      }),
+                    : _buildCartPanel(
+                        context: context,
+                        isMobileSheet: true,
+                        onRefreshUi: refresh,
+                        onCloseSheet: close,
+                      ),
               ),
             );
           },
@@ -514,88 +574,53 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       return AppStateCard(
         icon: Icons.error_outline,
         title: 'No se pudo revisar la confirmación pendiente',
-        message: 'Verifica el almacenamiento de tu navegador y vuelve a intentar.',
-        action: FilledButton(onPressed: _loadPendingSale, child: const Text('Reintentar')),
+        message:
+            'Verifica el almacenamiento de tu navegador y vuelve a intentar.',
+        action: FilledButton(
+          onPressed: _loadPendingSale,
+          child: const Text('Reintentar'),
+        ),
       );
     }
     if (_pendingSale != null) return _buildPendingRecovery();
-    final productsAsync =
-        ref.watch(activeProductsSelectorProvider(_businessId));
-    final theme = Theme.of(context);
+    final catalog = ref.watch(productsPageProvider(_catalogQuery));
+    final lines = _resolveLines();
 
-    return productsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => AppStateCard(
-        icon: Icons.error_outline,
-        iconColor: theme.colorScheme.error,
-        title: 'No se pudo cargar el catálogo para venta',
-        message: error is ApiException
-            ? error.userMessage
-            : 'No se pudieron cargar los productos activos.',
-        action: FilledButton.icon(
-          key: const Key('sale_retry_catalog_button'),
-          onPressed: () =>
-              ref.invalidate(activeProductsSelectorProvider(_businessId)),
-          icon: const Icon(Icons.refresh),
-          label: const Text('Reintentar'),
-        ),
-      ),
-      data: (products) {
-        final productById = <String, Product>{
-          for (final p in products) p.id: p,
-        };
-        final filtered = products.where((p) {
-          if (_searchQuery.isEmpty) return true;
-          final q = _searchQuery.toLowerCase();
-          return p.name.toLowerCase().contains(q) ||
-              p.sku.toLowerCase().contains(q);
-        }).toList(growable: false);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 860;
+        final catalogPane = _buildCatalogPane(
+          context: context,
+          catalog: catalog,
+          isDesktop: isDesktop,
+        );
 
-        final lines = _resolveLines(productById);
-        final totalCents = _totalCents(lines);
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 860;
-            final catalogPane = _buildCatalogPane(
-              context: context,
-              products: products,
-              filtered: filtered,
-              isDesktop: isDesktop,
-            );
-
-            if (isDesktop) {
-              return Row(
-                children: [
-                  Expanded(child: catalogPane),
-                  Container(
-                    width: 360,
-                    decoration: const BoxDecoration(
-                      color: AppColors.surface,
-                      border: Border(left: BorderSide(color: AppColors.border)),
-                    ),
-                    child: _buildCartPanel(
-                      context: context,
-                      productById: productById,
-                      isMobileSheet: false,
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            return Column(
-              children: [
-                Expanded(child: catalogPane),
-                _buildMobileBottomCartBar(
-                  context: context,
-                  itemCount: lines.length,
-                  totalCents: totalCents,
-                  onTap: () => _openMobileCartSheet(productById),
+        if (isDesktop) {
+          return Row(
+            children: [
+              Expanded(child: catalogPane),
+              Container(
+                width: 360,
+                decoration: const BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(left: BorderSide(color: AppColors.border)),
                 ),
-              ],
-            );
-          },
+                child: _buildCartPanel(context: context, isMobileSheet: false),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Expanded(child: catalogPane),
+            _buildMobileBottomCartBar(
+              context: context,
+              itemCount: lines.length,
+              totalCents: _totalCents(lines),
+              onTap: _openMobileCartSheet,
+            ),
+          ],
         );
       },
     );
@@ -603,11 +628,11 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
 
   Widget _buildCatalogPane({
     required BuildContext context,
-    required List<Product> products,
-    required List<Product> filtered,
+    required AsyncValue<PaginatedList<Product>> catalog,
     required bool isDesktop,
   }) {
     final theme = Theme.of(context);
+    final page = catalog.asData?.value;
     return Column(
       children: [
         AppPageHeader(
@@ -635,161 +660,195 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
           child: TextField(
             key: const Key('sale_search_field'),
             controller: _searchController,
+            maxLength: 180,
             decoration: InputDecoration(
               hintText: 'Buscar por nombre o SKU...',
               prefixIcon: const Icon(Icons.search),
               isDense: true,
+              counterText: '',
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
                       tooltip: 'Limpiar búsqueda',
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() => _searchQuery = '');
+                        _applySearch('');
                       },
                     )
                   : null,
             ),
-            onChanged: (value) => setState(() => _searchQuery = value.trim()),
+            onChanged: _applySearch,
           ),
         ),
         Expanded(
-          child: products.isEmpty
-              ? const AppStateCard(
-                  icon: Icons.point_of_sale_outlined,
-                  title: 'Sin productos disponibles',
-                  message:
-                      'No hay productos activos en el catálogo para realizar ventas.',
-                )
-              : filtered.isEmpty
-                  ? const AppStateCard(
-                      icon: Icons.search_off_outlined,
-                      title: 'Sin coincidencias',
-                      message:
-                          'Ningún producto coincide con tu búsqueda por nombre o SKU.',
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                        AppSpacing.lg,
-                        AppSpacing.xl,
-                      ),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.sm),
-                      itemBuilder: (context, index) {
-                        final product = filtered[index];
-                        final inCartMillis = _cartMillis[product.id];
-                        final stockMillis = SaleMath.tryParseQuantityMillis(
-                              product.stockQuantity,
-                            ) ??
-                            BigInt.zero;
-                        final outOfStock = stockMillis <= BigInt.zero;
-                        final tone = _stockTone(product, stockMillis);
+          child: catalog.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => AppStateCard(
+              icon: Icons.error_outline,
+              title: 'No se pudo cargar el catálogo para venta',
+              message: error is ApiException
+                  ? error.userMessage
+                  : 'No se pudieron cargar los productos activos.',
+              action: FilledButton.icon(
+                key: const Key('sale_retry_catalog_button'),
+                onPressed: () =>
+                    ref.invalidate(productsPageProvider(_catalogQuery)),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Reintentar'),
+              ),
+            ),
+            data: (page) => page.items.isEmpty
+                ? AppStateCard(
+                    icon: Icons.search_off_outlined,
+                    title: _searchQuery.isEmpty
+                        ? 'Sin productos en esta página'
+                        : 'Sin coincidencias',
+                    message: _searchQuery.isEmpty
+                        ? 'Busca por nombre o SKU para localizar un producto.'
+                        : 'Ningún producto de esta página coincide con tu búsqueda.',
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
+                    itemCount: page.items.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final product = page.items[index];
+                      final inCartMillis = _cartMillis[product.id];
+                      final stockMillis =
+                          SaleMath.tryParseQuantityMillis(
+                            product.stockQuantity,
+                          ) ??
+                          BigInt.zero;
+                      final outOfStock = stockMillis <= BigInt.zero;
+                      final tone = _stockTone(product, stockMillis);
 
-                        return Card(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadii.lg),
-                            side: BorderSide(
-                              color: inCartMillis != null
-                                  ? AppColors.primary
-                                  : AppColors.border,
-                              width: inCartMillis != null ? 1.5 : 1,
-                            ),
+                      return Card(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          side: BorderSide(
+                            color: inCartMillis != null
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: inCartMillis != null ? 1.5 : 1,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        style: theme.textTheme.titleSmall,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${product.sku} · ${product.unit.apiValue}',
-                                        style: AppTextStyles.mono(
-                                          theme.textTheme.bodySmall,
-                                        ),
-                                      ),
-                                      const SizedBox(height: AppSpacing.sm),
-                                      Wrap(
-                                        spacing: AppSpacing.sm,
-                                        runSpacing: AppSpacing.xs,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Text(
-                                            '\$${product.salePrice}',
-                                            style: AppTextStyles.tabular(
-                                              theme.textTheme.titleMedium,
-                                            ).copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          AppStatusBadge(
-                                            label: outOfStock
-                                                ? 'Agotado'
-                                                : 'Disp: ${product.stockQuantity} ${product.unit.apiValue}',
-                                            tone: tone,
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                if (inCartMillis != null)
-                                  FilledButton.icon(
-                                    key: Key('sale_add_product_${product.id}'),
-                                    onPressed: (outOfStock || _submitting)
-                                        ? null
-                                        : () => _addProduct(product),
-                                    icon: const Icon(Icons.add, size: 16),
-                                    label: Text(
-                                      SaleMath.formatMillisDisplay(
-                                        inCartMillis,
-                                        product.unit,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      product.name,
+                                      style: theme.textTheme.titleSmall,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${product.sku} · ${product.unit.apiValue}',
+                                      style: AppTextStyles.mono(
+                                        theme.textTheme.bodySmall,
                                       ),
                                     ),
-                                  )
-                                else
-                                  FilledButton.tonalIcon(
-                                    key: Key('sale_add_product_${product.id}'),
-                                    onPressed: (outOfStock || _submitting)
-                                        ? null
-                                        : () => _addProduct(product),
-                                    icon: const Icon(Icons.add, size: 16),
-                                    label: const Text('Agregar'),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Wrap(
+                                      spacing: AppSpacing.sm,
+                                      runSpacing: AppSpacing.xs,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          '\$${product.salePrice}',
+                                          style:
+                                              AppTextStyles.tabular(
+                                                theme.textTheme.titleMedium,
+                                              ).copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        AppStatusBadge(
+                                          label: outOfStock
+                                              ? 'Agotado'
+                                              : 'Disp: ${product.stockQuantity} ${product.unit.apiValue}',
+                                          tone: tone,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              if (inCartMillis != null)
+                                FilledButton.icon(
+                                  key: Key('sale_add_product_${product.id}'),
+                                  onPressed: (outOfStock || _submitting)
+                                      ? null
+                                      : () => _addProduct(product),
+                                  icon: const Icon(Icons.add, size: 16),
+                                  label: Text(
+                                    SaleMath.formatMillisDisplay(
+                                      inCartMillis,
+                                      product.unit,
+                                    ),
                                   ),
-                              ],
-                            ),
+                                )
+                              else
+                                FilledButton.tonalIcon(
+                                  key: Key('sale_add_product_${product.id}'),
+                                  onPressed: (outOfStock || _submitting)
+                                      ? null
+                                      : () => _addProduct(product),
+                                  icon: const Icon(Icons.add, size: 16),
+                                  label: const Text('Agregar'),
+                                ),
+                            ],
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
         ),
+        if (_catalogOffset > 0 || page?.hasMore == true)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _catalogOffset == 0
+                    ? null
+                    : () => setState(() => _catalogOffset -= _pageSize),
+                child: const Text('Anterior'),
+              ),
+              Text('Página ${_catalogOffset ~/ _pageSize + 1}'),
+              TextButton(
+                onPressed: page?.hasMore != true
+                    ? null
+                    : () => setState(() => _catalogOffset += _pageSize),
+                child: const Text('Siguiente'),
+              ),
+            ],
+          ),
       ],
     );
   }
 
   Widget _buildCartPanel({
     required BuildContext context,
-    required Map<String, Product> productById,
     required bool isMobileSheet,
     VoidCallback? onRefreshUi,
     VoidCallback? onCloseSheet,
   }) {
     final theme = Theme.of(context);
-    final lines = _resolveLines(productById);
+    final lines = _resolveLines();
     final totalCents = _totalCents(lines);
     final totalFormatted = SaleMath.formatCents(totalCents);
 
@@ -802,7 +861,8 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       }
     }
 
-    final canConfirm = !_submitting &&
+    final missingProducts = lines.length < _cartMillis.length;
+    final canConfirm = !_submitting && !missingProducts &&
         lines.isNotEmpty &&
         (_paymentMethod != PaymentMethod.cash || changeCents != null);
 
@@ -830,7 +890,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                   ],
                 ),
               ),
-              if (lines.isNotEmpty && !_submitting)
+              if (_cartMillis.isNotEmpty && !_submitting)
                 TextButton(
                   key: const Key('sale_clear_cart_button'),
                   onPressed: () {
@@ -848,6 +908,21 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
             ],
           ),
         ),
+        if (missingProducts) ...[
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Text('Faltan productos del ticket. Actualiza el catálogo o vacía el carrito para corregirlo.'),
+          ),
+          TextButton(
+            onPressed: _submitting ? null : () async {
+              await _refreshCartProducts();
+              if (!mounted) return;
+              setState(() {});
+              onRefreshUi?.call();
+            },
+            child: const Text('Actualizar productos del ticket'),
+          ),
+        ],
         const Divider(),
         Expanded(
           child: _confirmedSale != null
@@ -1151,7 +1226,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                 key: const Key('sale_confirm_button'),
                 onPressed: canConfirm
                     ? () => _confirmSale(
-                          productById,
                           onSheetUpdate: onRefreshUi,
                           onConfirmedCloseSheet: onCloseSheet,
                         )

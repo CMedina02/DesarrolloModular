@@ -15,7 +15,7 @@ async function lockProducts(client, businessId, productIds) {
 
 export function createProducts(pool) {
   return {
-    async list(businessId, { limit, offset, categoryId, isActive, lowStock, activeOnly }) {
+    async list(businessId, { limit, offset, categoryId, isActive, lowStock, activeOnly, search }) {
       const result = await pool.query(
         `SELECT ${columns} FROM products
          WHERE business_id = $1
@@ -23,8 +23,9 @@ export function createProducts(pool) {
            AND ($3::boolean IS NULL OR is_active = $3)
            AND (NOT $4::boolean OR stock_quantity <= min_stock)
            AND (NOT $5::boolean OR is_active)
+           AND ($8::text IS NULL OR strpos(lower(name), lower($8)) > 0 OR strpos(lower(sku), lower($8)) > 0)
          ORDER BY id LIMIT $6 OFFSET $7`,
-        [businessId, categoryId, isActive, lowStock, activeOnly, limit, offset]
+        [businessId, categoryId, isActive, lowStock, activeOnly, limit, offset, search]
       );
       return result.rows;
     },

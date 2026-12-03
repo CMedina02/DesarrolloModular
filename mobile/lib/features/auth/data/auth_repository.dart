@@ -35,4 +35,11 @@ class AuthRepository {
     );
     return User.fromJson(json);
   }
+
+  Future<void> changePassword(String currentPassword, String newPassword) {
+    return _apiClient.patchNoContent('/auth/me/password', body: {
+      'current_password': currentPassword,
+      'new_password': newPassword,
+    });
+  }
 }

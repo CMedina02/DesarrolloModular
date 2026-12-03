@@ -87,6 +87,54 @@ paths:
           "$ref": "#/components/responses/Unauthorized"
         '500':
           "$ref": "#/components/responses/InternalError"
+  "/auth/me/password":
+    patch:
+      tags:
+      - Autenticación
+      summary: Cambiar la contraseña de mi cuenta
+      operationId: changeOwnPassword
+      description: Requiere la contraseña actual. La nueva debe ser distinta. Revoca los JWT anteriores de la cuenta. Aplica un límite de 10 solicitudes por IP por minuto.
+      x-roles:
+      - PLATFORM_ADMIN
+      - ADMIN
+      - EMPLOYEE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  minLength: 1
+                  maxLength: 256
+                new_password:
+                  "$ref": "#/components/schemas/NewPassword"
+      responses:
+        '204':
+          description: Contraseña actualizada. Inicia sesión nuevamente.
+        '400':
+          description: Datos inválidos o INCORRECT_PASSWORD si la contraseña actual es incorrecta.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '500':
+          "$ref": "#/components/responses/InternalError"
   "/businesses":
     get:
       tags:
@@ -316,6 +364,47 @@ paths:
           "$ref": "#/components/responses/NotFound"
         '409':
           "$ref": "#/components/responses/Conflict"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
+        '415':
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        '500':
+          "$ref": "#/components/responses/InternalError"
+  "/businesses/{business_id}/users/{user_id}/password":
+    parameters:
+    - "$ref": "#/components/parameters/BusinessId"
+    - "$ref": "#/components/parameters/UserId"
+    patch:
+      tags:
+      - Usuarios
+      summary: Restablecer la contraseña de un empleado
+      operationId: resetEmployeePassword
+      description: ADMIN solo puede hacerlo para empleados de su empresa. PLATFORM_ADMIN puede hacerlo en la empresa indicada. Revoca los JWT anteriores de la cuenta del empleado.
+      x-roles:
+      - PLATFORM_ADMIN
+      - ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [new_password]
+              properties:
+                new_password:
+                  "$ref": "#/components/schemas/NewPassword"
+      responses:
+        '204':
+          description: Contraseña restablecida.
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
         '413':
           "$ref": "#/components/responses/PayloadTooLarge"
         '415':
@@ -592,6 +681,14 @@ paths:
         schema:
           type: boolean
           default: false
+      - name: search
+        in: query
+        description: Busca coincidencias literales parciales en nombre o SKU, sin distinguir mayúsculas, antes de paginar.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 180
+          pattern: "\\S"
       responses:
         '200':
           description: Operación exitosa.
@@ -1254,6 +1351,16 @@ components:
           description: Vigencia del token en segundos.
         user:
           "$ref": "#/components/schemas/User"
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 256
+    BusinessTimeZone:
+      type: string
+      description: Zona horaria IANA del negocio. El valor inicial es America/Merida.
+      example: America/Merida
+      maxLength: 100
     Business:
       type: object
       additionalProperties: false
@@ -1263,6 +1370,7 @@ components:
       - is_active
       - created_at
       - updated_at
+      - time_zone
       properties:
         id:
           "$ref": "#/components/schemas/Uuid"
@@ -1271,6 +1379,8 @@ components:
           minLength: 1
           maxLength: 160
           pattern: "\\S"
+        time_zone:
+          "$ref": "#/components/schemas/BusinessTimeZone"
         is_active:
           type: boolean
         created_at:
@@ -1288,6 +1398,8 @@ components:
           minLength: 1
           maxLength: 160
           pattern: "\\S"
+        time_zone:
+          "$ref": "#/components/schemas/BusinessTimeZone"
         is_active:
           type: boolean
     BusinessUpdate:
@@ -1299,6 +1411,8 @@ components:
           minLength: 1
           maxLength: 160
           pattern: "\\S"
+        time_zone:
+          "$ref": "#/components/schemas/BusinessTimeZone"
         is_active:
           type: boolean
       minProperties: 1
@@ -1339,6 +1453,11 @@ components:
         business_id:
           anyOf:
           - "$ref": "#/components/schemas/Uuid"
+          - type: 'null'
+        business_time_zone:
+          description: Zona horaria de la empresa en el login y el perfil autenticado. Es null para PLATFORM_ADMIN.
+          anyOf:
+          - "$ref": "#/components/schemas/BusinessTimeZone"
           - type: 'null'
         name:
           type: string

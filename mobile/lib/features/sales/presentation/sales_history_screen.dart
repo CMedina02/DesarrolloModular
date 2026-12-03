@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
+import 'package:inventario_comercial/core/models/business_time.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/sale.dart';
 import 'package:inventario_comercial/core/models/user.dart';
@@ -8,6 +9,7 @@ import 'package:inventario_comercial/core/network/api_exception.dart';
 import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/sales/application/sales_providers.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 /// Paginated & filtered sales history screen (`GET /businesses/{id}/sales`, `ADMIN` only).
 class SalesHistoryScreen extends ConsumerStatefulWidget {
@@ -38,9 +40,10 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
 
   String get _businessId => widget.currentUser.businessId!;
   bool get _isAdmin => widget.currentUser.role == UserRole.admin;
+  tz.Location get _businessLocation => businessLocation(widget.currentUser.businessTimeZone);
 
   bool get _hasInvalidDateRange =>
-      _fromDate != null && _toDate != null && !_toDate!.isAfter(_fromDate!);
+      _fromDate != null && _toDate != null && _toDate!.isBefore(_fromDate!);
 
   bool get _hasActiveFilters =>
       _appliedFolio != null ||
@@ -55,8 +58,8 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
         offset: _offset,
         sellerId: _selectedSellerId,
         folio: _appliedFolio,
-        from: _fromDate,
-        to: _toDate,
+        from: businessDateBoundary(_fromDate, _businessLocation),
+        to: businessDateBoundary(_toDate, _businessLocation, nextDay: true),
       );
 
   @override
@@ -92,21 +95,22 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
   }
 
   Future<void> _pickDate({required bool isFrom}) async {
-    final initial = (isFrom ? _fromDate : _toDate) ?? DateTime.now().toUtc();
+    final today = tz.TZDateTime.now(_businessLocation);
+    final initial = (isFrom ? _fromDate : _toDate) ?? DateTime(today.year, today.month, today.day);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime.utc(2020, 1, 1),
-      lastDate: DateTime.utc(2035, 12, 31),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(today.year + 5, 12, 31),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
 
-    final normalizedUtc = DateTime.utc(picked.year, picked.month, picked.day);
+    final calendarDate = DateTime.utc(picked.year, picked.month, picked.day);
     setState(() {
       if (isFrom) {
-        _fromDate = normalizedUtc;
+        _fromDate = calendarDate;
       } else {
-        _toDate = normalizedUtc;
+        _toDate = calendarDate;
       }
       _offset = 0;
     });
@@ -134,13 +138,10 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
   }
 
   String _formatTimestamp(DateTime dt) {
-    final utc = dt.toUtc();
-    final y = utc.year.toString().padLeft(4, '0');
-    final m = utc.month.toString().padLeft(2, '0');
-    final d = utc.day.toString().padLeft(2, '0');
-    final hh = utc.hour.toString().padLeft(2, '0');
-    final mm = utc.minute.toString().padLeft(2, '0');
-    return '$y-$m-$d $hh:$mm UTC';
+    final local = tz.TZDateTime.from(dt, _businessLocation);
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${_formatDateLabel(local)} $hh:$mm ${local.timeZoneName}';
   }
 
   Future<void> _openDetail(SaleSummary summary) async {
@@ -255,7 +256,7 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
                     key: const Key('sales_to_button'),
                     onPressed: () => _pickDate(isFrom: false),
                     icon: const Icon(Icons.event, size: 18),
-                    label: Text('Hasta (excl.): ${_formatDateLabel(_toDate)}'),
+                    label: Text('Hasta: ${_formatDateLabel(_toDate)}'),
                   ),
                   if (_hasActiveFilters)
                     TextButton.icon(
@@ -293,7 +294,7 @@ class _SalesHistoryScreenState extends ConsumerState<SalesHistoryScreen> {
             child: AppErrorBanner(
               key: Key('sales_date_error'),
               message:
-                  'La fecha "Hasta" (exclusiva) debe ser posterior a la fecha "Desde" (inclusiva).',
+                  'La fecha final debe ser igual o posterior a la inicial.',
             ),
           ),
         Expanded(

@@ -54,12 +54,14 @@ function queryBoolean(value) {
 }
 
 export function productFilters(query) {
-  const { category_id: categoryId } = query;
+  const { category_id: categoryId, search: rawSearch } = query;
   const isActive = queryBoolean(query.is_active);
   const lowStock = queryBoolean(query.low_stock);
-  if ((categoryId !== undefined && !isUuid(categoryId)) || isActive === null || lowStock === null) {
+  const search = normalizeName(rawSearch, 180);
+  if ((categoryId !== undefined && !isUuid(categoryId)) || isActive === null || lowStock === null ||
+      (rawSearch !== undefined && !search)) {
     return null;
   }
 
-  return { categoryId, isActive, lowStock: lowStock ?? false };
+  return { categoryId, isActive, lowStock: lowStock ?? false, ...(search && { search }) };
 }

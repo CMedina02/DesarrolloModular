@@ -86,7 +86,7 @@ flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-de
    - `flutter analyze` (sin errores ni advertencias).
    - `flutter test` (incluyendo F01–F14: tema 60-20-10, navegación responsiva, `NewSaleScreen` y `SalesHistoryScreen`).
    - `flutter build web --no-web-resources-cdn --no-wasm-dry-run`.
-2. **Arranque integrado en el mismo origen:** desde la raíz, `npm --prefix backend run start:web` (o `bash scripts/start-web.sh`) y verificar `GET /health` y `GET /health/db` en `http://127.0.0.1:3000`.
+2. **Arranque integrado con Supabase:** desde `backend/`, ejecutar `node --env-file=.env.supabase src/server.js --web` y verificar `GET /health` y `GET /health/db` en `http://127.0.0.1:3000`. El perfil privado y el certificado se preparan según [B17](../docs/tasks/backend/B17.md).
 3. **Roles y activación de módulos:**
    - `PLATFORM_ADMIN`: confirmar que **Módulos** muestra `inventory` y `sales` independientes; activar ambos para la empresa demo.
    - `ADMIN`: revisar rediseño 60-20-10 en escritorio y móvil web (`390 px`, incluyendo hoja **Más**), acceso a **Nueva venta** y **Ventas**.
@@ -96,3 +96,5 @@ flutter run -d android --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-de
    - En **Nueva venta**, vender **2 piezas** (`PZA`), confirmar y anotar el **folio** (`VTA-......`) y el cambio si fue en efectivo.
    - Abrir el folio en **Ventas** y confirmar partidas, precio histórico, total y método de pago.
    - Volver a **Catálogo** e **Historial** y verificar que el saldo bajó en exactamente `2` y que existe la salida `OUT` con motivo `Venta VTA-......`.
+
+El 2 de diciembre de 2026 se validó el flujo web en Linux con Supabase. Se registró el folio de prueba `VTA-000002` por 2 piezas de `VENTA-F15` y $60.00 MXN, y se verificó la salida `OUT` de 5 a 3 piezas. El comprobante, el catálogo y el carrito se revisaron también a 390 px. La ejecución en Windows queda pendiente.

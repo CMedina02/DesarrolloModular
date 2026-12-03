@@ -188,10 +188,11 @@ void main() {
         await tester.tap(find.text('Ventas'));
         await tester.pumpAndSettle();
 
-        expect(find.text('VTA-000042'), findsOneWidget);
+        final saleRow = find.byKey(const Key('sale_row_VTA-000042'));
+        expect(find.descendant(of: saleRow, matching: find.text('VTA-000042')), findsOneWidget);
         expect(find.text('\$198.00 MXN'), findsOneWidget);
 
-        await tester.tap(find.byKey(const Key('sale_row_VTA-000042')));
+        await tester.tap(saleRow);
         await tester.pumpAndSettle();
 
         expect(find.text('Detalle de venta · VTA-000042'), findsOneWidget);

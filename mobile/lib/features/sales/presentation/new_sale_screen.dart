@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:inventario_comercial/app/theme.dart';
+import 'package:inventario_comercial/core/config/app_config_provider.dart';
 import 'package:inventario_comercial/core/models/enums.dart';
 import 'package:inventario_comercial/core/models/product.dart';
 import 'package:inventario_comercial/core/models/sale.dart';
@@ -9,9 +10,11 @@ import 'package:inventario_comercial/core/network/api_exception.dart';
 import 'package:inventario_comercial/core/widgets/app_components.dart';
 import 'package:inventario_comercial/features/admin/application/admin_providers.dart';
 import 'package:inventario_comercial/features/auth/application/auth_controller.dart';
+import 'package:inventario_comercial/features/movements/application/movements_providers.dart';
 import 'package:inventario_comercial/features/products/application/product_validators.dart';
 import 'package:inventario_comercial/features/products/application/products_providers.dart';
 import 'package:inventario_comercial/features/sales/application/sales_providers.dart';
+import 'package:inventario_comercial/features/sales/data/pending_sale_storage.dart';
 
 /// Point-of-Sale checkout screen (`POST /businesses/{business_id}/sales`).
 ///
@@ -41,22 +44,58 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   bool _submitting = false;
   String? _errorMessage;
-  bool _uncertainConfirmation = false;
-  String? _pendingIdempotencyKey;
+  late final PendingSaleStorage _pendingStorage;
+  PendingSale? _pendingSale;
+  bool _loadingPending = true;
+  bool _pendingLoadFailed = false;
   Sale? _confirmedSale;
 
   String get _businessId => widget.currentUser.businessId!;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingStorage = PendingSaleStorage(
+      ref.read(appConfigProvider).apiBaseUrl,
+      _businessId,
+      widget.currentUser.id,
+    );
+    _loadPendingSale();
+  }
+
+  Future<void> _loadPendingSale() async {
+    setState(() {
+      _loadingPending = true;
+      _pendingLoadFailed = false;
+    });
+    try {
+      final pending = await _pendingStorage.read();
+      if (!mounted) return;
+      setState(() {
+        _pendingSale = pending;
+        if (pending != null) {
+          for (final item in pending.request.items) {
+            _cartMillis[item.productId] = SaleMath.tryParseQuantityMillis(item.quantity)!;
+          }
+          _paymentMethod = pending.request.payment.method;
+          _receivedController.text = pending.request.payment.receivedAmount ?? '';
+        }
+        _loadingPending = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingPending = false;
+        _pendingLoadFailed = true;
+      });
+    }
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
     _receivedController.dispose();
     super.dispose();
-  }
-
-  void _invalidateIdempotencyKey() {
-    _pendingIdempotencyKey = null;
-    _uncertainConfirmation = false;
   }
 
   BigInt _stepForUnit(ProductUnit unit) {
@@ -66,7 +105,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
   }
 
   void _addProduct(Product product) {
-    if (_submitting) return;
+    if (_submitting || _pendingSale != null) return;
     final stockMillis =
         SaleMath.tryParseQuantityMillis(product.stockQuantity) ?? BigInt.zero;
     if (stockMillis <= BigInt.zero) return;
@@ -78,7 +117,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     setState(() {
       _confirmedSale = null;
       _errorMessage = null;
-      _invalidateIdempotencyKey();
       if (current == BigInt.zero) {
         _cartMillis[product.id] = next <= stockMillis ? next : stockMillis;
       } else if (next <= stockMillis) {
@@ -88,7 +126,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
   }
 
   void _adjustQuantity(Product product, BigInt deltaMillis) {
-    if (_submitting) return;
+    if (_submitting || _pendingSale != null) return;
     final current = _cartMillis[product.id] ?? BigInt.zero;
     final next = current + deltaMillis;
     final stockMillis =
@@ -97,7 +135,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     setState(() {
       _confirmedSale = null;
       _errorMessage = null;
-      _invalidateIdempotencyKey();
       if (next <= BigInt.zero) {
         _cartMillis.remove(product.id);
       } else if (next <= stockMillis) {
@@ -110,7 +147,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     Product product, {
     VoidCallback? onUpdated,
   }) async {
-    if (_submitting) return;
+    if (_submitting || _pendingSale != null) return;
     final current = _cartMillis[product.id] ?? BigInt.zero;
     final controller = TextEditingController(
       text: SaleMath.formatMillisDisplay(current, product.unit),
@@ -177,11 +214,10 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     );
     controller.dispose();
 
-    if (entered != null && mounted) {
+    if (entered != null && mounted && _pendingSale == null) {
       setState(() {
         _confirmedSale = null;
         _errorMessage = null;
-        _invalidateIdempotencyKey();
         _cartMillis[product.id] = entered;
       });
       onUpdated?.call();
@@ -189,11 +225,10 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
   }
 
   void _clearCart() {
-    if (_submitting) return;
+    if (_submitting || _pendingSale != null) return;
     setState(() {
       _cartMillis.clear();
       _errorMessage = null;
-      _invalidateIdempotencyKey();
     });
   }
 
@@ -234,7 +269,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
     VoidCallback? onSheetUpdate,
     VoidCallback? onConfirmedCloseSheet,
   }) async {
-    if (_submitting) return;
+    if (_submitting || _pendingSale != null) return;
     final lines = _resolveLines(productById);
     if (lines.isEmpty) return;
 
@@ -247,7 +282,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
         setState(() {
           _errorMessage =
               'El efectivo recibido debe cubrir el total de la venta.';
-          _uncertainConfirmation = false;
         });
         onSheetUpdate?.call();
         return;
@@ -255,8 +289,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       receivedFormatted = SaleMath.formatCents(receivedCents);
     }
 
-    final idempotencyKey =
-        _pendingIdempotencyKey ??= SaleMath.generateUuidV4();
     final request = SaleCreateRequest(
       items: lines
           .map(
@@ -273,66 +305,160 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
       ),
     );
 
+    final pending = (key: SaleMath.generateUuidV4(), request: request);
+    _beginConfirmation(onSheetUpdate);
+    try {
+      await _pendingStorage.save(pending);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorMessage = 'No se pudo guardar el intento de venta. Reintenta la confirmación.';
+      });
+      onSheetUpdate?.call();
+      return;
+    }
+    if (!mounted) return;
+    await _sendConfirmation(
+      pending,
+      onSheetUpdate: onSheetUpdate,
+      onConfirmedCloseSheet: onConfirmedCloseSheet,
+    );
+  }
+
+  void _beginConfirmation(VoidCallback? onSheetUpdate) {
     setState(() {
       _submitting = true;
       _errorMessage = null;
-      _uncertainConfirmation = false;
     });
     onSheetUpdate?.call();
+  }
 
+  Future<void> _sendConfirmation(
+    PendingSale pending, {
+    VoidCallback? onSheetUpdate,
+    VoidCallback? onConfirmedCloseSheet,
+  }) async {
     try {
       final sale = await ref.read(salesRepositoryProvider).confirmSale(
-            _businessId,
-            idempotencyKey: idempotencyKey,
-            request: request,
-          );
-
+        _businessId,
+        idempotencyKey: pending.key,
+        request: pending.request,
+      );
+      if (!mounted) return;
+      ref.invalidate(activeProductsSelectorProvider(_businessId));
+      ref.invalidate(productsPageProvider);
+      ref.invalidate(movementsHistoryProvider);
+      ref.invalidate(salesHistoryProvider);
+      for (final item in sale.items) {
+        ref.invalidate(productDetailProvider((
+          businessId: _businessId,
+          productId: item.productId,
+        )));
+      }
+      await _pendingStorage.clear();
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _confirmedSale = sale;
         _cartMillis.clear();
         _receivedController.clear();
-        _pendingIdempotencyKey = null;
-        _errorMessage = null;
-        _uncertainConfirmation = false;
+        _pendingSale = null;
       });
-      ref.invalidate(activeProductsSelectorProvider(_businessId));
       onConfirmedCloseSheet?.call();
-    } on ApiException catch (e) {
-      if (e.isAuthFailure) {
-        await ref
-            .read(authControllerProvider.notifier)
-            .handleSessionExpired(message: e.userMessage);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.isAuthFailure) {
+        setState(() {
+          _pendingSale = pending;
+          _submitting = false;
+        });
+        await ref.read(authControllerProvider.notifier)
+            .handleSessionExpired(message: error.userMessage);
         return;
       }
-      if (e.isForbidden) {
+      if (error.isForbidden) {
         ref.invalidate(businessModulesProvider(_businessId));
       }
-      if (e.statusCode == 409) {
-        // Server rejected business precondition (e.g. stock or price changed):
-        // refresh catalog so operator sees latest stock/prices while keeping cart.
-        ref.invalidate(activeProductsSelectorProvider(_businessId));
-        _pendingIdempotencyKey = null;
+
+      final rejected = switch (error.statusCode) {
+        400 || 404 || 413 || 415 => true,
+        409 => const {
+          'INSUFFICIENT_STOCK', 'SALE_TOTAL_CHANGED', 'PRODUCT_INACTIVE',
+        }.contains(error.code),
+        _ => false,
+      };
+      if (rejected) {
+        try {
+          await _pendingStorage.clear();
+        } catch (_) {
+          _showPendingConfirmation(pending, onSheetUpdate);
+          return;
+        }
+        if (!mounted) return;
+        if (error.isConflict) ref.invalidate(activeProductsSelectorProvider(_businessId));
+        setState(() {
+          _pendingSale = null;
+          _submitting = false;
+          _errorMessage = error.userMessage;
+        });
+        onSheetUpdate?.call();
+      } else {
+        _showPendingConfirmation(
+          pending,
+          onSheetUpdate,
+          message: error.isConnectivityIssue ? null : error.userMessage,
+        );
       }
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _uncertainConfirmation = e.isNetworkOrTimeout;
-        _errorMessage = e.isNetworkOrTimeout
-            ? 'No se recibió confirmación del servidor. Reintenta con el mismo carrito para recuperar el folio sin duplicar la venta.'
-            : e.userMessage;
-      });
-      onSheetUpdate?.call();
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _uncertainConfirmation = false;
-        _errorMessage = 'No se pudo confirmar la venta.';
-      });
-      onSheetUpdate?.call();
+      _showPendingConfirmation(pending, onSheetUpdate);
     }
+  }
+
+  void _showPendingConfirmation(
+    PendingSale pending, VoidCallback? onSheetUpdate, {String? message}
+  ) {
+    if (!mounted) return;
+    setState(() {
+      _pendingSale = pending;
+      _submitting = false;
+      _errorMessage = message;
+    });
+    onSheetUpdate?.call();
+  }
+
+  Widget _buildPendingRecovery({
+    VoidCallback? onSheetUpdate,
+    VoidCallback? onConfirmedCloseSheet,
+  }) {
+    final pending = _pendingSale!;
+    final total = pending.request.expectedTotal;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: AppStateCard(
+          icon: Icons.receipt_long_outlined,
+          title: 'Confirmación pendiente',
+          message: [
+            ?_errorMessage,
+            'Recupera el folio de la venta por \$$total antes de iniciar otra.',
+          ].join(' '),
+          action: FilledButton.icon(
+            key: const Key('sale_recover_confirmation_button'),
+            onPressed: _submitting ? null : () {
+              _beginConfirmation(onSheetUpdate);
+              _sendConfirmation(
+                pending,
+                onSheetUpdate: onSheetUpdate,
+                onConfirmedCloseSheet: onConfirmedCloseSheet,
+              );
+            },
+            icon: const Icon(Icons.refresh),
+            label: Text(_submitting ? 'Consultando venta...' : 'Recuperar folio'),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openMobileCartSheet(Map<String, Product> productById) async {
@@ -344,16 +470,35 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final maxHeight = MediaQuery.of(context).size.height * 0.85;
+            void refresh() {
+              if (context.mounted) setSheetState(() {});
+            }
+            void close() {
+              if (sheetContext.mounted && ModalRoute.of(sheetContext)?.isCurrent == true) {
+                Navigator.of(sheetContext).pop();
+              }
+            }
             return ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: SafeArea(
-                child: _buildCartPanel(
-                  context: context,
-                  productById: productById,
-                  isMobileSheet: true,
-                  onRefreshUi: () => setSheetState(() {}),
-                  onCloseSheet: () => Navigator.of(sheetContext).pop(),
-                ),
+                child: _pendingSale != null
+                    ? _buildPendingRecovery(
+                        onSheetUpdate: refresh,
+                        onConfirmedCloseSheet: close,
+                      )
+                    : Consumer(builder: (context, ref, _) {
+                        final catalog = ref.watch(activeProductsSelectorProvider(_businessId));
+                        final current = catalog.asData?.value;
+                        return _buildCartPanel(
+                          context: context,
+                          productById: current == null
+                              ? productById
+                              : {for (final item in current) item.id: item},
+                          isMobileSheet: true,
+                          onRefreshUi: refresh,
+                          onCloseSheet: close,
+                        );
+                      }),
               ),
             );
           },
@@ -364,6 +509,16 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadingPending) return const Center(child: CircularProgressIndicator());
+    if (_pendingLoadFailed) {
+      return AppStateCard(
+        icon: Icons.error_outline,
+        title: 'No se pudo revisar la confirmación pendiente',
+        message: 'Verifica el almacenamiento de tu navegador y vuelve a intentar.',
+        action: FilledButton(onPressed: _loadPendingSale, child: const Text('Reintentar')),
+      );
+    }
+    if (_pendingSale != null) return _buildPendingRecovery();
     final productsAsync =
         ref.watch(activeProductsSelectorProvider(_businessId));
     final theme = Theme.of(context);
@@ -576,7 +731,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                                             '\$${product.salePrice}',
                                             style: AppTextStyles.tabular(
                                               theme.textTheme.titleMedium,
-                                            )?.copyWith(
+                                            ).copyWith(
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
@@ -763,7 +918,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                                     '\$${SaleMath.formatCents(line.lineCents)}',
                                     style: AppTextStyles.tabular(
                                       theme.textTheme.titleSmall,
-                                    )?.copyWith(fontWeight: FontWeight.w700),
+                                    ).copyWith(fontWeight: FontWeight.w700),
                                   ),
                                 ],
                               ),
@@ -893,7 +1048,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                         setState(() {
                           _paymentMethod = selection.first;
                           _errorMessage = null;
-                          _invalidateIdempotencyKey();
                         });
                         onRefreshUi?.call();
                       },
@@ -918,7 +1072,6 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                         onChanged: (_) {
                           setState(() {
                             _errorMessage = null;
-                            _invalidateIdempotencyKey();
                           });
                           onRefreshUi?.call();
                         },
@@ -974,13 +1127,22 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Total a cobrar', style: theme.textTheme.titleSmall),
-                  Text(
-                    '\$$totalFormatted',
-                    key: const Key('sale_total_amount'),
-                    style: AppTextStyles.tabular(
-                      theme.textTheme.headlineSmall,
-                    )?.copyWith(fontWeight: FontWeight.w800),
+                  Expanded(
+                    child: Text('Total a cobrar', style: theme.textTheme.titleSmall),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '\$$totalFormatted',
+                        key: const Key('sale_total_amount'),
+                        style: AppTextStyles.tabular(
+                          theme.textTheme.headlineSmall,
+                        ).copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1007,9 +1169,7 @@ class _NewSaleScreenState extends ConsumerState<NewSaleScreen> {
                 label: Text(
                   _submitting
                       ? 'Confirmando venta...'
-                      : _uncertainConfirmation
-                          ? 'Reintentar confirmación · \$$totalFormatted'
-                          : 'Confirmar venta · \$$totalFormatted',
+                      : 'Confirmar venta · \$$totalFormatted',
                 ),
               ),
             ],
@@ -1133,7 +1293,7 @@ class _ConfirmedSaleBanner extends StatelessWidget {
           SelectableText(
             'Folio: ${sale.folio}',
             key: const Key('sale_confirmed_folio'),
-            style: AppTextStyles.mono(theme.textTheme.titleSmall)?.copyWith(
+            style: AppTextStyles.mono(theme.textTheme.titleSmall).copyWith(
               color: AppColors.success,
               fontWeight: FontWeight.w700,
             ),
@@ -1142,7 +1302,7 @@ class _ConfirmedSaleBanner extends StatelessWidget {
           Text(
             'Total: \$${sale.total} ${sale.currency} · ${sale.payment.method.label}'
             '${sale.payment.changeAmount != null ? ' · Cambio: \$${sale.payment.changeAmount}' : ''}',
-            style: AppTextStyles.tabular(theme.textTheme.bodySmall)?.copyWith(
+            style: AppTextStyles.tabular(theme.textTheme.bodySmall).copyWith(
               color: AppColors.success,
             ),
           ),

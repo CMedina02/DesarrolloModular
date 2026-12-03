@@ -336,7 +336,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                           '\$${product.salePrice}',
                                           style: AppTextStyles.tabular(
                                             theme.textTheme.titleMedium,
-                                          )?.copyWith(
+                                          ).copyWith(
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),

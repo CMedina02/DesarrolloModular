@@ -319,7 +319,7 @@ class _MovementsScreenState extends ConsumerState<MovementsScreen> {
                                       key: const Key('movement_confirmed_stock'),
                                       style: AppTextStyles.tabular(
                                         theme.textTheme.titleMedium,
-                                      )?.copyWith(fontWeight: FontWeight.w700),
+                                      ).copyWith(fontWeight: FontWeight.w700),
                                     ),
                                   ],
                                 ),
@@ -511,7 +511,7 @@ class _MovementsScreenState extends ConsumerState<MovementsScreen> {
                                   'Saldo actual: ${_lastMovement!.stockAfter}',
                                   style: AppTextStyles.tabular(
                                     theme.textTheme.bodyMedium,
-                                  )?.copyWith(color: AppColors.success),
+                                  ).copyWith(color: AppColors.success),
                                 ),
                               ],
                             ),

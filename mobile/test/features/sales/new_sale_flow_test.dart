@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -46,6 +47,7 @@ Map<String, dynamic> _productJson({
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   final testConfig = AppConfig.fromValues(
     rawApiBaseUrl: 'http://127.0.0.1:3000',
   );
@@ -102,11 +104,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('venta válida en efectivo calcula cambio, envía Idempotency-Key y muestra folio', (
+    testWidgets('recupera el folio tras perder la respuesta y refresca el catálogo', (
       tester,
     ) async {
       String? receivedKey;
       Map<String, dynamic>? sentBody;
+      var checkoutCalls = 0;
+      var catalogReads = 0;
 
       final client = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') {
@@ -141,6 +145,7 @@ void main() {
           );
         }
         if (request.url.path.endsWith('/products')) {
+          if (request.url.queryParameters['limit'] != '100') catalogReads++;
           return http.Response(
             jsonEncode({
               'items': [
@@ -149,8 +154,8 @@ void main() {
                   sku: 'TOR-001',
                   name: 'Tornillo Caja',
                   unit: 'PZA',
-                  salePrice: '99.00',
-                  stockQuantity: '10.000',
+                  salePrice: checkoutCalls == 0 ? '99.00' : '110.00',
+                  stockQuantity: checkoutCalls == 0 ? '10.000' : '8.000',
                 ),
                 _productJson(
                   id: _prod2Id,
@@ -169,8 +174,16 @@ void main() {
           );
         }
         if (request.url.path.endsWith('/sales') && request.method == 'POST') {
-          receivedKey = request.headers['Idempotency-Key'];
-          sentBody = jsonDecode(request.body) as Map<String, dynamic>;
+          final key = request.headers['Idempotency-Key'];
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          checkoutCalls++;
+          if (checkoutCalls == 1) {
+            receivedKey = key;
+            sentBody = body;
+            throw http.ClientException('La venta se guardó, pero se perdió la respuesta');
+          }
+          expect(key, receivedKey);
+          expect(body, sentBody);
           return http.Response(
             jsonEncode({
               'id': '99999999-9999-4999-8999-999999999999',
@@ -199,7 +212,7 @@ void main() {
                 },
               ],
             }),
-            201,
+            200,
             headers: {'content-type': 'application/json'},
           );
         }
@@ -243,10 +256,26 @@ void main() {
       await tester.tap(find.byKey(const Key('sale_confirm_button')));
       await tester.pumpAndSettle();
 
+      final recovery = find.byKey(const Key('sale_recover_confirmation_button'));
+      expect(recovery, findsOneWidget);
+      expect(find.byKey(const Key('sale_confirm_button')), findsNothing);
+      await tester.tap(find.text('Catálogo').first);
+      await tester.pumpAndSettle();
+      final readsBeforeRecovery = catalogReads;
+      await tester.tap(find.text('Nueva venta').first);
+      await tester.pumpAndSettle();
+      expect(recovery, findsOneWidget);
+      await tester.tap(recovery);
+      await tester.pumpAndSettle();
+
       expect(receivedKey, isNotNull);
+      expect(checkoutCalls, 2);
       expect(sentBody?['expected_total'], '198.00');
       expect(find.byKey(const Key('sale_confirmed_card')), findsOneWidget);
       expect(find.text('Folio: VTA-000042'), findsOneWidget);
+      await tester.tap(find.text('Catálogo').first);
+      await tester.pumpAndSettle();
+      expect(catalogReads, greaterThan(readsBeforeRecovery));
     });
 
     testWidgets('stock insuficiente (409) muestra error y conserva el carrito para corregir', (

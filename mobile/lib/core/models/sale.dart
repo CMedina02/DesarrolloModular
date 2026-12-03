@@ -160,6 +160,24 @@ class SaleCreateRequest {
   final String expectedTotal;
   final SalePaymentRequest payment;
 
+  factory SaleCreateRequest.fromJson(Map<String, dynamic> json) {
+    final payment = SalePayment.fromJson(json['payment'] as Map<String, dynamic>);
+    return SaleCreateRequest(
+      items: List.unmodifiable((json['items'] as List<dynamic>).map((entry) {
+        final item = entry as Map<String, dynamic>;
+        return SaleItemCreate(
+          productId: item['product_id'] as String,
+          quantity: item['quantity'] as String,
+        );
+      })),
+      expectedTotal: json['expected_total'] as String,
+      payment: SalePaymentRequest(
+        method: payment.method,
+        receivedAmount: payment.receivedAmount,
+      ),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'items': items.map((i) => i.toJson()).toList(growable: false),
         'expected_total': expectedTotal,

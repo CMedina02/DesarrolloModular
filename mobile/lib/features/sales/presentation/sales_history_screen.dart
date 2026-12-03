@@ -414,7 +414,7 @@ class _SalesHistoryListBody extends ConsumerWidget {
                                           sale.folio,
                                           style: AppTextStyles.mono(
                                             theme.textTheme.titleMedium,
-                                          )?.copyWith(
+                                          ).copyWith(
                                             fontWeight: FontWeight.w700,
                                           ),
                                           overflow: TextOverflow.ellipsis,
@@ -425,7 +425,7 @@ class _SalesHistoryListBody extends ConsumerWidget {
                                         '\$${sale.total} ${sale.currency}',
                                         style: AppTextStyles.tabular(
                                           theme.textTheme.titleMedium,
-                                        )?.copyWith(
+                                        ).copyWith(
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
@@ -589,7 +589,7 @@ class SaleDetailDialog extends ConsumerWidget {
                               '\$${item.lineTotal}',
                               style: AppTextStyles.tabular(
                                 theme.textTheme.titleSmall,
-                              )?.copyWith(fontWeight: FontWeight.w700),
+                              ).copyWith(fontWeight: FontWeight.w700),
                             ),
                           ],
                         ),
@@ -615,7 +615,7 @@ class SaleDetailDialog extends ConsumerWidget {
                       key: const Key('sale_detail_total'),
                       style: AppTextStyles.tabular(
                         theme.textTheme.titleLarge,
-                      )?.copyWith(fontWeight: FontWeight.w800),
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
@@ -642,7 +642,7 @@ class SaleDetailDialog extends ConsumerWidget {
                         '\$${sale.payment.changeAmount}',
                         style: AppTextStyles.tabular(
                           theme.textTheme.bodySmall,
-                        )?.copyWith(
+                        ).copyWith(
                           color: AppColors.success,
                           fontWeight: FontWeight.w700,
                         ),

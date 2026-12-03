@@ -205,7 +205,9 @@ abstract final class ApiErrorTranslator {
             ? serverMessage
             : 'La operación entra en conflicto con el estado actual de los datos.';
       case 'INSUFFICIENT_STOCK':
-        return 'No hay existencias suficientes para completar la salida.';
+        return serverMessage.isNotEmpty
+            ? serverMessage
+            : 'No hay existencias suficientes para completar la salida.';
       case 'PAYLOAD_TOO_LARGE':
         return 'Los datos enviados superan el tamaño máximo permitido.';
       case 'UNSUPPORTED_MEDIA_TYPE':

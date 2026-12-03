@@ -155,7 +155,7 @@ class _DetailRow extends StatelessWidget {
     if (isMono) {
       valueStyle = AppTextStyles.mono(valueStyle);
     } else if (isTabular) {
-      valueStyle = AppTextStyles.tabular(valueStyle)?.copyWith(
+      valueStyle = AppTextStyles.tabular(valueStyle).copyWith(
         fontWeight: FontWeight.w600,
       );
     }
